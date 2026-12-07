@@ -1232,6 +1232,156 @@ impl Printer<'_, '_> {
                         Ok(())
                     })?;
                 }
+                CanonicalFunction::ArrayNewArray { dst, src } => {
+                    self.print_intrinsic(state, "canon array.new-array ", &|me, state| {
+                        me.print_idx(&state.core.type_names, dst)?;
+                        me.result.write_str(" ")?;
+                        me.print_idx(&state.core.type_names, src)
+                    })?;
+                }
+                CanonicalFunction::ArrayNewMemory { dst, src } => {
+                    self.print_intrinsic(state, "canon array.new-memory ", &|me, state| {
+                        me.print_idx(&state.core.type_names, dst)?;
+                        me.result.write_str(" ")?;
+                        me.print_idx(&state.core.memory_names, src)
+                    })?;
+                }
+                CanonicalFunction::ArrayNewTable { dst, src } => {
+                    self.print_intrinsic(state, "canon array.new-table ", &|me, state| {
+                        me.print_idx(&state.core.type_names, dst)?;
+                        me.result.write_str(" ")?;
+                        me.print_idx(&state.core.table_names, src)
+                    })?;
+                }
+                CanonicalFunction::GcResourceNew { resource } => {
+                    self.print_intrinsic(state, "canon gc.resource.new ", &|me, state| {
+                        me.print_idx(&state.component.type_names, resource)
+                    })?;
+                }
+                CanonicalFunction::GcResourceDrop { resource } => {
+                    self.print_intrinsic(state, "canon gc.resource.drop ", &|me, state| {
+                        me.print_idx(&state.component.type_names, resource)
+                    })?;
+                }
+                CanonicalFunction::GcResourceRep { resource } => {
+                    self.print_intrinsic(state, "canon gc.resource.rep ", &|me, state| {
+                        me.print_idx(&state.component.type_names, resource)
+                    })?;
+                }
+                CanonicalFunction::GcStreamNew { ty } => {
+                    self.print_intrinsic(state, "canon gc.stream.new ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcStreamCancelRead { ty, async_ } => {
+                    self.print_intrinsic(state, "canon gc.stream.cancel-read ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)?;
+                        if async_ {
+                            me.print_type_keyword(" async")?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                CanonicalFunction::GcStreamCancelWrite { ty, async_ } => {
+                    self.print_intrinsic(state, "canon gc.stream.cancel-write ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)?;
+                        if async_ {
+                            me.print_type_keyword(" async")?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                CanonicalFunction::GcStreamDropReadable { ty } => {
+                    self.print_intrinsic(state, "canon gc.stream.drop-readable ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcStreamDropWritable { ty } => {
+                    self.print_intrinsic(state, "canon gc.stream.drop-writable ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcStreamForward { ty } => {
+                    self.print_intrinsic(state, "canon gc.stream.forward ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcFutureNew { ty } => {
+                    self.print_intrinsic(state, "canon gc.future.new ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcFutureCancelRead { ty, async_ } => {
+                    self.print_intrinsic(state, "canon gc.future.cancel-read ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)?;
+                        if async_ {
+                            me.print_type_keyword(" async")?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                CanonicalFunction::GcFutureCancelWrite { ty, async_ } => {
+                    self.print_intrinsic(state, "canon gc.future.cancel-write ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)?;
+                        if async_ {
+                            me.print_type_keyword(" async")?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                CanonicalFunction::GcFutureDropReadable { ty } => {
+                    self.print_intrinsic(state, "canon gc.future.drop-readable ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcFutureDropWritable { ty } => {
+                    self.print_intrinsic(state, "canon gc.future.drop-writable ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcFutureForward { ty } => {
+                    self.print_intrinsic(state, "canon gc.future.forward ", &|me, state| {
+                        me.print_idx(&state.component.type_names, ty)
+                    })?;
+                }
+                CanonicalFunction::GcErrorContextDrop => {
+                    self.print_intrinsic(state, "canon gc.error-context.drop", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcWaitableSetNew => {
+                    self.print_intrinsic(state, "canon gc.waitable-set.new", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcWaitableSetWait => {
+                    self.print_intrinsic(state, "canon gc.waitable-set.wait", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcWaitableSetPoll => {
+                    self.print_intrinsic(state, "canon gc.waitable-set.poll", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcWaitableSetDrop => {
+                    self.print_intrinsic(state, "canon gc.waitable-set.drop", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcWaitableJoin => {
+                    self.print_intrinsic(state, "canon gc.waitable.join", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcSubtaskCancel { async_ } => {
+                    self.print_intrinsic(state, "canon gc.subtask.cancel", &|me, _| {
+                        if async_ {
+                            me.print_type_keyword(" async")?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                CanonicalFunction::GcSubtaskDrop => {
+                    self.print_intrinsic(state, "canon gc.subtask.drop", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcHandleRefIndex => {
+                    self.print_intrinsic(state, "canon gc.handle-ref.index", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcHandleRefNew => {
+                    self.print_intrinsic(state, "canon gc.handle-ref.new", &|_, _| Ok(()))?;
+                }
+                CanonicalFunction::GcHandleRefGet => {
+                    self.print_intrinsic(state, "canon gc.handle-ref.get", &|_, _| Ok(()))?;
+                }
             }
         }
 

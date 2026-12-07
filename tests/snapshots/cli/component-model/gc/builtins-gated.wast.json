@@ -1,0 +1,54 @@
+{
+  "source_filename": "tests/cli/component-model/gc/builtins-gated.wast",
+  "commands": [
+    {
+      "type": "assert_invalid",
+      "line": 4,
+      "filename": "builtins-gated.0.wasm",
+      "module_type": "binary",
+      "text": "`array.new-array` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 13,
+      "filename": "builtins-gated.1.wasm",
+      "module_type": "binary",
+      "text": "`gc.resource.new` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 21,
+      "filename": "builtins-gated.2.wasm",
+      "module_type": "binary",
+      "text": "`gc.handle-ref.new` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 28,
+      "filename": "builtins-gated.3.wasm",
+      "module_type": "binary",
+      "text": "`gc.waitable-set.new` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 35,
+      "filename": "builtins-gated.4.wasm",
+      "module_type": "binary",
+      "text": "`gc.stream.new` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 43,
+      "filename": "builtins-gated.5.wasm",
+      "module_type": "binary",
+      "text": "`gc.future.new` requires the `cm-gc` feature"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 51,
+      "filename": "builtins-gated.6.wasm",
+      "module_type": "binary",
+      "text": "`gc.error-context.drop` requires the `cm-gc` feature"
+    }
+  ]
+}

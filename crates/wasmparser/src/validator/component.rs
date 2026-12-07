@@ -9,6 +9,7 @@ use super::{
         ComponentInstanceType, ComponentInstanceTypeId, ComponentItem, ComponentType,
         ComponentTypeId, ComponentValType, Context, CoreInstanceTypeKind, InstanceType, ModuleType,
         RecordType, Remap, Remapping, ResourceId, SubtypeCx, TupleType, VariantCase, VariantType,
+        gc_async_results_type, gc_stream_array_type, gc_string_ref_type,
     },
     core::{InternRecGroup, Module},
     types::{CoreTypeId, EntityType, TypeAlloc, TypeInfo, TypeList},
@@ -18,8 +19,9 @@ use crate::validator::names::{ComponentName, ComponentNameKind, KebabStr, KebabS
 use crate::{
     CanonicalFunction, CanonicalOption, ComponentExternName, ComponentExternalKind,
     ComponentOuterAliasKind, ComponentTypeRef, CompositeInnerType, Error, ExternalKind, FuncType,
-    GlobalType, InstantiationArgKind, MemoryType, PackedIndex, RefType, Result, SubType, TableType,
-    TypeBounds, ValType, WasmFeatures, require_feature,
+    GlobalType, InstantiationArgKind, Matches, MemoryType, PackedIndex, RefType, Result,
+    StorageType, SubType, TableType, TypeBounds, ValType, WasmFeatures, WithRecGroup,
+    require_feature,
 };
 use crate::{collections::index_map::Entry, names::ResourceFuncKind};
 use crate::{limits::*, names::AccessorKind};
@@ -362,13 +364,6 @@ impl CanonicalOptions {
             );
         }
 
-        if self.gc && self.core_type.is_none() {
-            bail!(
-                offset,
-                "cannot specify `gc` without also specifying a `core-type` for lowerings"
-            )
-        }
-
         Ok(self)
     }
 
@@ -376,26 +371,8 @@ impl CanonicalOptions {
         &mut self,
         types: &mut TypeAlloc,
         state: &ComponentState,
-        core_ty_id: CoreTypeId,
         offset: u64,
     ) -> Result<&Self> {
-        debug_assert!(matches!(
-            types[core_ty_id].composite_type.inner,
-            CompositeInnerType::Func(_)
-        ));
-
-        if let Some(idx) = self.post_return {
-            let post_return_ty_id = state.core_function_at(idx, offset)?;
-            let core_ty = types[core_ty_id].unwrap_func();
-            let expected = FuncType::new(core_ty.results().iter().copied(), []);
-            if post_return_ty_id != types.intern_func_type(expected, offset)? {
-                bail!(
-                    offset,
-                    "canonical option `post-return` uses a core function with an incorrect signature"
-                );
-            }
-        }
-
         match self.concurrency {
             Concurrency::Sync => {}
 
@@ -411,7 +388,14 @@ impl CanonicalOptions {
                 callback: Some(idx),
             } => {
                 let ty_id = state.core_function_at(idx, offset)?;
-                let expected = FuncType::new([ValType::I32; 3], [ValType::I32]);
+                let expected = if self.gc {
+                    FuncType::new(
+                        [ValType::I32, ValType::I32, ValType::Ref(RefType::EXTERNREF)],
+                        [ValType::I32, ValType::Ref(RefType::EXTERNREF)],
+                    )
+                } else {
+                    FuncType::new([ValType::I32; 3], [ValType::I32])
+                };
                 if ty_id != types.intern_func_type(expected, offset)? {
                     return Err(Error::new(
                         "canonical option `callback` uses a core function with an incorrect signature",
@@ -427,9 +411,35 @@ impl CanonicalOptions {
                 "canonical option `core-type` is not allowed in `canon lift`"
             )
         }
-        self.core_type = Some(core_ty_id);
 
         Ok(self)
+    }
+
+    fn check_post_return(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        expected_core_ty_id: CoreTypeId,
+        offset: u64,
+    ) -> Result<()> {
+        if let Some(idx) = self.post_return {
+            let post_return_ty_id = state.core_function_at(idx, offset)?;
+            let expected_core_ty = types[expected_core_ty_id].unwrap_func();
+            let expected = FuncType::new(expected_core_ty.results().iter().copied(), []);
+            let expected_id = types.intern_func_type(expected, offset)?;
+            let valid = if self.gc {
+                post_return_ty_id == expected_id || types.matches(post_return_ty_id, expected_id)
+            } else {
+                post_return_ty_id == expected_id
+            };
+            if !valid {
+                bail!(
+                    offset,
+                    "canonical option `post-return` uses a core function with an incorrect signature"
+                );
+            }
+        }
+        Ok(())
     }
 
     fn check_asyncness(&self, ty: &ComponentFuncType, offset: u64) -> Result<()> {
@@ -450,8 +460,13 @@ impl CanonicalOptions {
         actual: FuncType,
         offset: u64,
     ) -> Result<CoreTypeId> {
+        let actual_id = types.intern_func_type(actual, offset)?;
         if let Some(declared_id) = self.core_type {
+            if declared_id == actual_id || types.matches(actual_id, declared_id) {
+                return Ok(declared_id);
+            }
             let declared = types[declared_id].unwrap_func();
+            let actual = types[actual_id].unwrap_func();
 
             if actual.params() != declared.params() {
                 bail!(
@@ -473,9 +488,14 @@ impl CanonicalOptions {
                 );
             }
 
-            Ok(declared_id)
+            bail!(
+                offset,
+                "declared core type `{:?}` does not match lowered core type `{:?}`",
+                types[declared_id],
+                types[actual_id],
+            );
         } else {
-            types.intern_func_type(actual, offset)
+            Ok(actual_id)
         }
     }
 }
@@ -647,12 +667,24 @@ impl ComponentState {
                         "resources with `i64` require the `cm64` feature to be enabled",
                         offset,
                     )?;
-                }
-                if rep != ValType::I32 && rep != ValType::I64 {
-                    bail!(
+                } else if rep == ValType::Ref(RefType::ANY) {
+                    require_feature::cm_gc(
+                        component.features,
+                        "resources with `(ref any)` require the `cm_gc` feature to be enabled",
                         offset,
-                        "resources can only be represented by `i32` or `i64`"
-                    );
+                    )?;
+                } else if rep != ValType::I32 {
+                    if component.features.cm_gc() {
+                        bail!(
+                            offset,
+                            "resources can only be represented by `i32`, `i64`, or `(ref any)`"
+                        );
+                    } else {
+                        bail!(
+                            offset,
+                            "resources can only be represented by `i32` or `i64`"
+                        );
+                    }
                 }
 
                 // If specified validate that the destructor is both a valid
@@ -1347,6 +1379,65 @@ impl ComponentState {
             CanonicalFunction::ThreadYieldThenPromote => {
                 self.thread_yield_then_promote(types, offset)
             }
+            CanonicalFunction::ArrayNewArray { dst, src } => {
+                self.array_new_array(dst, src, types, offset)
+            }
+            CanonicalFunction::ArrayNewMemory { dst, src } => {
+                self.array_new_memory(dst, src, types, offset)
+            }
+            CanonicalFunction::ArrayNewTable { dst, src } => {
+                self.array_new_table(dst, src, types, offset)
+            }
+            CanonicalFunction::GcResourceNew { resource } => {
+                self.gc_resource_new(resource, types, offset)
+            }
+            CanonicalFunction::GcResourceDrop { resource } => {
+                self.gc_resource_drop(resource, types, offset)
+            }
+            CanonicalFunction::GcResourceRep { resource } => {
+                self.gc_resource_rep(resource, types, offset)
+            }
+            CanonicalFunction::GcStreamNew { ty } => self.gc_stream_new(ty, types, offset),
+            CanonicalFunction::GcStreamCancelRead { ty, async_ } => {
+                self.gc_stream_cancel_read(ty, async_, types, offset)
+            }
+            CanonicalFunction::GcStreamCancelWrite { ty, async_ } => {
+                self.gc_stream_cancel_write(ty, async_, types, offset)
+            }
+            CanonicalFunction::GcStreamDropReadable { ty } => {
+                self.gc_stream_drop_readable(ty, types, offset)
+            }
+            CanonicalFunction::GcStreamDropWritable { ty } => {
+                self.gc_stream_drop_writable(ty, types, offset)
+            }
+            CanonicalFunction::GcStreamForward { ty } => self.gc_stream_forward(ty, types, offset),
+            CanonicalFunction::GcFutureNew { ty } => self.gc_future_new(ty, types, offset),
+            CanonicalFunction::GcFutureCancelRead { ty, async_ } => {
+                self.gc_future_cancel_read(ty, async_, types, offset)
+            }
+            CanonicalFunction::GcFutureCancelWrite { ty, async_ } => {
+                self.gc_future_cancel_write(ty, async_, types, offset)
+            }
+            CanonicalFunction::GcFutureDropReadable { ty } => {
+                self.gc_future_drop_readable(ty, types, offset)
+            }
+            CanonicalFunction::GcFutureDropWritable { ty } => {
+                self.gc_future_drop_writable(ty, types, offset)
+            }
+            CanonicalFunction::GcFutureForward { ty } => self.gc_future_forward(ty, types, offset),
+            CanonicalFunction::GcErrorContextDrop => self.gc_error_context_drop(types, offset),
+            CanonicalFunction::GcWaitableSetNew => self.gc_waitable_set_new(types, offset),
+            CanonicalFunction::GcWaitableSetWait => self.gc_waitable_set_wait(types, offset),
+            CanonicalFunction::GcWaitableSetPoll => self.gc_waitable_set_poll(types, offset),
+            CanonicalFunction::GcWaitableSetDrop => self.gc_waitable_set_drop(types, offset),
+            CanonicalFunction::GcWaitableJoin => self.gc_waitable_join(types, offset),
+            CanonicalFunction::GcSubtaskCancel { async_ } => {
+                self.gc_subtask_cancel(async_, types, offset)
+            }
+            CanonicalFunction::GcSubtaskDrop => self.gc_subtask_drop(types, offset),
+            CanonicalFunction::GcHandleRefIndex => self.gc_handle_ref_index(types, offset),
+            CanonicalFunction::GcHandleRefNew => self.gc_handle_ref_new(types, offset),
+            CanonicalFunction::GcHandleRefGet => self.gc_handle_ref_get(types, offset),
         }
     }
 
@@ -1363,13 +1454,15 @@ impl ComponentState {
         // Lifting a function is for an export, so match the expected canonical ABI
         // export signature
         let mut options = self.check_options(types, options, offset)?;
-        options.check_lift(types, self, core_ty_id, offset)?;
-        let ty = self.function_type_at(type_index, types, offset)?;
-        options.check_asyncness(ty, offset)?;
-        let func_ty = ty.lower(types, self, &options, Abi::Lift, offset)?;
-        let lowered_core_ty_id = func_ty.intern(types, offset)?;
+        options.check_lift(types, self, offset)?;
+        let ty = self.function_type_at(type_index, types, offset)?.clone();
+        options.check_asyncness(&ty, offset)?;
+        let lowered_core_ty_id = ty.lower(types, self, &options, Abi::Lift, offset)?;
+        options.check_post_return(types, self, lowered_core_ty_id, offset)?;
 
-        if core_ty_id == lowered_core_ty_id {
+        if core_ty_id == lowered_core_ty_id
+            || (options.gc && types.matches(core_ty_id, lowered_core_ty_id))
+        {
             self.funcs
                 .push(self.types[type_index as usize].unwrap_func());
             return Ok(());
@@ -1398,8 +1491,7 @@ impl ComponentState {
             );
         }
 
-        // Otherwise, must be different rec groups or subtyping (which isn't
-        // supported yet) or something.
+        // Otherwise, must be different rec groups or subtyping or mutability/finality mismatch.
         bail!(
             offset,
             "lowered function type `{:?}` does not match type `{:?}` of \
@@ -1422,11 +1514,43 @@ impl ComponentState {
         // the expected canonical ABI import signature.
         let options = self.check_options(types, options, offset)?;
         options.check_lower(offset)?;
-        let ty = &types[ty_id];
-        options.check_asyncness(ty, offset)?;
+        let ty = types[ty_id].clone();
+        options.check_asyncness(&ty, offset)?;
 
-        let func_ty = ty.lower(types, self, &options, Abi::Lower, offset)?;
-        let ty_id = func_ty.intern(types, offset)?;
+        let lowered_ty_id = ty.lower(types, self, &options, Abi::Lower, offset)?;
+        let ty_id = if let Some(declared_id) = options.core_type {
+            if declared_id != lowered_ty_id && !types.matches(lowered_ty_id, declared_id) {
+                let declared = types[declared_id].unwrap_func();
+                let actual = types[lowered_ty_id].unwrap_func();
+                if actual.params() != declared.params() {
+                    bail!(
+                        offset,
+                        "declared core type has `{:?}` parameter types, but actual lowering has \
+                         `{:?}` parameter types",
+                        declared.params(),
+                        actual.params(),
+                    );
+                }
+                if actual.results() != declared.results() {
+                    bail!(
+                        offset,
+                        "declared core type has `{:?}` result types, but actual lowering has \
+                         `{:?}` result types",
+                        declared.results(),
+                        actual.results(),
+                    );
+                }
+                bail!(
+                    offset,
+                    "declared core type `{:?}` does not match lowered core type `{:?}`",
+                    types[declared_id],
+                    types[lowered_ty_id],
+                );
+            }
+            declared_id
+        } else {
+            lowered_ty_id
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -1524,8 +1648,20 @@ impl ComponentState {
         options.check_lower(offset)?;
         options.require_sync(offset, "task.return")?;
 
-        let func_ty = func_ty.lower(types, self, &options, Abi::Lower, offset)?;
-        let ty_id = func_ty.intern(types, offset)?;
+        let lowered_ty_id = func_ty.lower_task_return(types, self, &options, offset)?;
+        let ty_id = if let Some(declared_id) = options.core_type {
+            if declared_id != lowered_ty_id && !types.matches(lowered_ty_id, declared_id) {
+                bail!(
+                    offset,
+                    "declared core type `{:?}` does not match lowered `task.return` type `{:?}`",
+                    types[declared_id],
+                    types[lowered_ty_id],
+                );
+            }
+            declared_id
+        } else {
+            lowered_ty_id
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -1710,15 +1846,39 @@ impl ComponentState {
                 offset,
             )?;
         }
-        let ty_id = options
-            .require_memory_if(offset, || elem_ty.is_some())?
-            .require_realloc_if(offset, || elem_ty.is_some_and(|ty| ty.contains_ptr(types)))?
-            .check_lower(offset)?
-            .check_core_type(
-                types,
-                FuncType::new([ValType::I32, ptr, ptr], [ptr]),
-                offset,
-            )?;
+        let ty_id = if options.gc {
+            options.check_lower(offset)?;
+            let func_ty = if let Some(elem_ty) = elem_ty {
+                let arr_id = gc_stream_array_type(
+                    &elem_ty,
+                    true,
+                    types,
+                    self,
+                    &options,
+                    Abi::Lower,
+                    offset,
+                )?;
+                let arr_ref =
+                    ValType::Ref(RefType::concrete(false, PackedIndex::from_id(arr_id).unwrap()));
+                FuncType::new(
+                    [ValType::Ref(RefType::EXTERN), arr_ref, ValType::I32, ValType::I32],
+                    [ValType::I32],
+                )
+            } else {
+                FuncType::new([ValType::Ref(RefType::EXTERN), ValType::I32], [ValType::I32])
+            };
+            options.check_core_type(types, func_ty, offset)?
+        } else {
+            options
+                .require_memory_if(offset, || elem_ty.is_some())?
+                .require_realloc_if(offset, || elem_ty.is_some_and(|ty| ty.contains_ptr(types)))?
+                .check_lower(offset)?
+                .check_core_type(
+                    types,
+                    FuncType::new([ValType::I32, ptr, ptr], [ptr]),
+                    offset,
+                )?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -1751,14 +1911,38 @@ impl ComponentState {
                 offset,
             )?;
         }
-        let ty_id = options
-            .require_memory_if(offset, || elem_ty.is_some())?
-            .check_lower(offset)?
-            .check_core_type(
-                types,
-                FuncType::new([ValType::I32, ptr, ptr], [ptr]),
-                offset,
-            )?;
+        let ty_id = if options.gc {
+            options.check_lower(offset)?;
+            let func_ty = if let Some(elem_ty) = elem_ty {
+                let arr_id = gc_stream_array_type(
+                    &elem_ty,
+                    false,
+                    types,
+                    self,
+                    &options,
+                    Abi::Lower,
+                    offset,
+                )?;
+                let arr_ref =
+                    ValType::Ref(RefType::concrete(false, PackedIndex::from_id(arr_id).unwrap()));
+                FuncType::new(
+                    [ValType::Ref(RefType::EXTERN), arr_ref, ValType::I32, ValType::I32],
+                    [ValType::I32],
+                )
+            } else {
+                FuncType::new([ValType::Ref(RefType::EXTERN), ValType::I32], [ValType::I32])
+            };
+            options.check_core_type(types, func_ty, offset)?
+        } else {
+            options
+                .require_memory_if(offset, || elem_ty.is_some())?
+                .check_lower(offset)?
+                .check_core_type(
+                    types,
+                    FuncType::new([ValType::I32, ptr, ptr], [ptr]),
+                    offset,
+                )?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -1924,15 +2108,31 @@ impl ComponentState {
                 offset,
             )?;
         }
-        let ty_id = options
-            .require_memory_if(offset, || elem_ty.is_some())?
-            .require_realloc_if(offset, || elem_ty.is_some_and(|ty| ty.contains_ptr(types)))?
-            .check_lower(offset)?
-            .check_core_type(
-                types,
-                FuncType::new([ValType::I32, ptr], [ValType::I32]),
-                offset,
-            )?;
+        let ty_id = if options.gc {
+            options.check_lower(offset)?;
+            let func_ty = if let Some(elem_ty) = elem_ty {
+                let results_id =
+                    gc_async_results_type(&elem_ty, types, self, &options, Abi::Lower, offset)?;
+                let results_ref = ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(results_id).unwrap(),
+                ));
+                FuncType::new([ValType::Ref(RefType::EXTERN), results_ref], [ValType::I32])
+            } else {
+                FuncType::new([ValType::Ref(RefType::EXTERN)], [ValType::I32])
+            };
+            options.check_core_type(types, func_ty, offset)?
+        } else {
+            options
+                .require_memory_if(offset, || elem_ty.is_some())?
+                .require_realloc_if(offset, || elem_ty.is_some_and(|ty| ty.contains_ptr(types)))?
+                .check_lower(offset)?
+                .check_core_type(
+                    types,
+                    FuncType::new([ValType::I32, ptr], [ValType::I32]),
+                    offset,
+                )?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -1965,14 +2165,25 @@ impl ComponentState {
                 offset,
             )?;
         }
-        let ty_id = options
-            .require_memory_if(offset, || elem_ty.is_some())?
-            .check_lower(offset)?
-            .check_core_type(
-                types,
-                FuncType::new([ValType::I32, ptr], [ValType::I32]),
-                offset,
-            )?;
+        let ty_id = if options.gc {
+            options.check_lower(offset)?;
+            let func_ty = if let Some(elem_ty) = elem_ty {
+                let st = elem_ty.gc_storage_type(types, self, &options, Abi::Lower, offset)?;
+                FuncType::new([ValType::Ref(RefType::EXTERN), st.unpack()], [ValType::I32])
+            } else {
+                FuncType::new([ValType::Ref(RefType::EXTERN)], [ValType::I32])
+            };
+            options.check_core_type(types, func_ty, offset)?
+        } else {
+            options
+                .require_memory_if(offset, || elem_ty.is_some())?
+                .check_lower(offset)?
+                .check_core_type(
+                    types,
+                    FuncType::new([ValType::I32, ptr], [ValType::I32]),
+                    offset,
+                )?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -2107,12 +2318,22 @@ impl ComponentState {
         )?;
 
         let options = self.check_options(types, &options, offset)?;
-        let ptr = options.ptr_type();
-        let ty_id = options
-            .require_memory(offset)?
+        options
             .require_sync(offset, "error-context.new")?
-            .check_lower(offset)?
-            .check_core_type(types, FuncType::new([ptr; 2], [ValType::I32]), offset)?;
+            .check_lower(offset)?;
+        let ty_id = if options.gc {
+            let str_ty = ValType::Ref(gc_string_ref_type(types, options.string_encoding, offset)?);
+            options.check_core_type(
+                types,
+                FuncType::new([str_ty], [ValType::Ref(RefType::EXTERN)]),
+                offset,
+            )?
+        } else {
+            let ptr = options.ptr_type();
+            options
+                .require_memory(offset)?
+                .check_core_type(types, FuncType::new([ptr; 2], [ValType::I32]), offset)?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -2131,13 +2352,23 @@ impl ComponentState {
         )?;
 
         let options = self.check_options(types, &options, offset)?;
-        let ptr = options.ptr_type();
-        let ty_id = options
-            .require_memory(offset)?
-            .require_realloc(offset)?
+        options
             .require_sync(offset, "error-context.debug-message")?
-            .check_lower(offset)?
-            .check_core_type(types, FuncType::new([ValType::I32, ptr], []), offset)?;
+            .check_lower(offset)?;
+        let ty_id = if options.gc {
+            let str_ty = ValType::Ref(gc_string_ref_type(types, options.string_encoding, offset)?);
+            options.check_core_type(
+                types,
+                FuncType::new([ValType::Ref(RefType::EXTERN)], [str_ty]),
+                offset,
+            )?
+        } else {
+            let ptr = options.ptr_type();
+            options
+                .require_memory(offset)?
+                .require_realloc(offset)?
+                .check_core_type(types, FuncType::new([ValType::I32, ptr], []), offset)?
+        };
 
         self.core_funcs.push(ty_id);
         Ok(())
@@ -2376,6 +2607,605 @@ impl ComponentState {
         self.core_funcs
             .push(types.intern_func_type(FuncType::new([ValType::I32], [ValType::I32]), offset)?);
         Ok(())
+    }
+
+    fn array_type_at(&self, idx: u32, types: &TypeList, offset: u64, op: &str) -> Result<CoreTypeId> {
+        let id = match self.core_type_at(idx, offset)? {
+            ComponentCoreTypeId::Sub(id) => id,
+            ComponentCoreTypeId::Module(_) => {
+                bail!(offset, "`{op}` expected a core array type, found module type")
+            }
+        };
+        if !matches!(types[id].composite_type.inner, CompositeInnerType::Array(_)) {
+            bail!(offset, "`{op}` expected a core array type");
+        }
+        Ok(id)
+    }
+
+    fn array_new_array(
+        &mut self,
+        dst: u32,
+        src: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`array.new-array` requires the `cm-gc` feature",
+            offset,
+        )?;
+        let dst_id = self.array_type_at(dst, types, offset, "array.new-array")?;
+        let src_id = self.array_type_at(src, types, offset, "array.new-array")?;
+        let src_elem = types[src_id].composite_type.unwrap_array().0.element_type;
+        let dst_elem = types[dst_id].composite_type.unwrap_array().0.element_type;
+        if !Matches::matches(
+            types,
+            WithRecGroup::map(WithRecGroup::new(types, src_id), |_| src_elem),
+            WithRecGroup::map(WithRecGroup::new(types, dst_id), |_| dst_elem),
+        ) {
+            bail!(
+                offset,
+                "`array.new-array` source element type `{src_elem}` does not match destination element type `{dst_elem}`"
+            );
+        }
+        let src_ref = ValType::Ref(RefType::concrete(true, PackedIndex::from_id(src_id).unwrap()));
+        let dst_ref = ValType::Ref(RefType::concrete(false, PackedIndex::from_id(dst_id).unwrap()));
+        self.core_funcs.push(types.intern_func_type(
+            FuncType::new([src_ref, ValType::I32, ValType::I32], [dst_ref]),
+            offset,
+        )?);
+        Ok(())
+    }
+
+    fn array_new_memory(
+        &mut self,
+        dst: u32,
+        src: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`array.new-memory` requires the `cm-gc` feature",
+            offset,
+        )?;
+        let dst_id = self.array_type_at(dst, types, offset, "array.new-memory")?;
+        let elem_ty = types[dst_id].composite_type.unwrap_array().0.element_type;
+        match elem_ty {
+            StorageType::I8
+            | StorageType::I16
+            | StorageType::Val(ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64) => {}
+            _ => bail!(
+                offset,
+                "`array.new-memory` destination element type `{elem_ty}` does not have a defined byte size"
+            ),
+        }
+        let mem = self.memory_at(src, offset)?;
+        if mem.memory64 {
+            require_feature::cm64(
+                self.features,
+                "64-bit memories require the `cm64` feature to be enabled",
+                offset,
+            )?;
+        }
+        let addr_ty = if mem.memory64 {
+            ValType::I64
+        } else {
+            ValType::I32
+        };
+        let dst_ref = ValType::Ref(RefType::concrete(false, PackedIndex::from_id(dst_id).unwrap()));
+        self.core_funcs.push(types.intern_func_type(
+            FuncType::new([addr_ty, ValType::I32], [dst_ref]),
+            offset,
+        )?);
+        Ok(())
+    }
+
+    fn array_new_table(
+        &mut self,
+        dst: u32,
+        src: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`array.new-table` requires the `cm-gc` feature",
+            offset,
+        )?;
+        let dst_id = self.array_type_at(dst, types, offset, "array.new-table")?;
+        let dst_elem = types[dst_id].composite_type.unwrap_array().0.element_type;
+        let table = self.table_at(src, offset)?;
+        if table.table64 {
+            require_feature::cm64(
+                self.features,
+                "64-bit tables require the `cm64` feature to be enabled",
+                offset,
+            )?;
+        }
+        let tbl_addr_ty = table.index_type();
+        let tbl_elem_ty = table.element_type;
+        let matches = match dst_elem {
+            StorageType::Val(ValType::Ref(dst_ref)) => {
+                types.reftype_is_subtype(tbl_elem_ty, dst_ref)
+            }
+            _ => false,
+        };
+        if !matches {
+            bail!(
+                offset,
+                "`array.new-table` table element type `{tbl_elem_ty}` does not match destination element type `{dst_elem}`"
+            );
+        }
+        let dst_ref = ValType::Ref(RefType::concrete(false, PackedIndex::from_id(dst_id).unwrap()));
+        self.core_funcs.push(types.intern_func_type(
+            FuncType::new([tbl_addr_ty, ValType::I32], [dst_ref]),
+            offset,
+        )?);
+        Ok(())
+    }
+
+    fn gc_resource_new(
+        &mut self,
+        resource: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.resource.new` requires the `cm-gc` feature",
+            offset,
+        )?;
+        let rep = self.check_local_resource(resource, types, offset)?;
+        let id = types.intern_func_type(
+            FuncType::new([rep], [ValType::Ref(RefType::EXTERN)]),
+            offset,
+        )?;
+        self.core_funcs.push(id);
+        Ok(())
+    }
+
+    fn gc_resource_drop(
+        &mut self,
+        resource: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.resource.drop` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.resource_at(resource, types, offset)?;
+        let id = types.intern_func_type(
+            FuncType::new([ValType::Ref(RefType::EXTERN)], []),
+            offset,
+        )?;
+        self.core_funcs.push(id);
+        Ok(())
+    }
+
+    fn gc_resource_rep(
+        &mut self,
+        resource: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.resource.rep` requires the `cm-gc` feature",
+            offset,
+        )?;
+        let rep = self.check_local_resource(resource, types, offset)?;
+        let id = types.intern_func_type(
+            FuncType::new([ValType::Ref(RefType::EXTERN)], [rep]),
+            offset,
+        )?;
+        self.core_funcs.push(id);
+        Ok(())
+    }
+
+    fn check_gc_async_kind(
+        &self,
+        ty: u32,
+        is_stream: bool,
+        op: &str,
+        async_flag: Option<bool>,
+        forward: bool,
+        types: &TypeList,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            format_args!("`{op}` requires the component model async feature"),
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            format_args!("`{op}` requires the `cm-gc` feature"),
+            offset,
+        )?;
+        if forward {
+            require_feature::cm_forward(
+                self.features,
+                format_args!("`{op}` requires the component model forward feature"),
+                offset,
+            )?;
+        }
+        if async_flag == Some(true) {
+            require_feature::cm_more_async_builtins(
+                self.features,
+                format_args!("async `{op}` requires the component model more async builtins feature"),
+                offset,
+            )?;
+        }
+        let id = self.defined_type_at(ty, offset)?;
+        match (is_stream, &types[id]) {
+            (true, ComponentDefinedType::Stream { .. }) => Ok(()),
+            (false, ComponentDefinedType::Future { .. }) => Ok(()),
+            (true, _) => bail!(offset, "`{op}` requires a stream type"),
+            (false, _) => bail!(offset, "`{op}` requires a future type"),
+        }
+    }
+
+    fn push_extern_op(
+        &mut self,
+        params: &[ValType],
+        results: &[ValType],
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.core_funcs.push(types.intern_func_type(
+            FuncType::new(params.iter().copied(), results.iter().copied()),
+            offset,
+        )?);
+        Ok(())
+    }
+
+    fn gc_stream_new(&mut self, ty: u32, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        self.check_gc_async_kind(ty, true, "gc.stream.new", None, false, types, offset)?;
+        let ext = ValType::Ref(RefType::EXTERN);
+        self.push_extern_op(&[], &[ext, ext], types, offset)
+    }
+
+    fn gc_stream_cancel_read(
+        &mut self,
+        ty: u32,
+        async_: bool,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            true,
+            "gc.stream.cancel-read",
+            Some(async_),
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_stream_cancel_write(
+        &mut self,
+        ty: u32,
+        async_: bool,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            true,
+            "gc.stream.cancel-write",
+            Some(async_),
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_stream_drop_readable(
+        &mut self,
+        ty: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            true,
+            "gc.stream.drop-readable",
+            None,
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_stream_drop_writable(
+        &mut self,
+        ty: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            true,
+            "gc.stream.drop-writable",
+            None,
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_stream_forward(&mut self, ty: u32, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        self.check_gc_async_kind(ty, true, "gc.stream.forward", None, true, types, offset)?;
+        let ext = ValType::Ref(RefType::EXTERN);
+        self.push_extern_op(&[ext, ext], &[], types, offset)
+    }
+
+    fn gc_future_new(&mut self, ty: u32, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        self.check_gc_async_kind(ty, false, "gc.future.new", None, false, types, offset)?;
+        let ext = ValType::Ref(RefType::EXTERN);
+        self.push_extern_op(&[], &[ext, ext], types, offset)
+    }
+
+    fn gc_future_cancel_read(
+        &mut self,
+        ty: u32,
+        async_: bool,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            false,
+            "gc.future.cancel-read",
+            Some(async_),
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_future_cancel_write(
+        &mut self,
+        ty: u32,
+        async_: bool,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            false,
+            "gc.future.cancel-write",
+            Some(async_),
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_future_drop_readable(
+        &mut self,
+        ty: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            false,
+            "gc.future.drop-readable",
+            None,
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_future_drop_writable(
+        &mut self,
+        ty: u32,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        self.check_gc_async_kind(
+            ty,
+            false,
+            "gc.future.drop-writable",
+            None,
+            false,
+            types,
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_future_forward(&mut self, ty: u32, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        self.check_gc_async_kind(ty, false, "gc.future.forward", None, true, types, offset)?;
+        let ext = ValType::Ref(RefType::EXTERN);
+        self.push_extern_op(&[ext, ext], &[], types, offset)
+    }
+
+    fn gc_error_context_drop(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_error_context(
+            self.features,
+            "`gc.error-context.drop` requires the component model error-context feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.error-context.drop` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_waitable_set_new(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.waitable-set.new` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.waitable-set.new` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[], &[ValType::Ref(RefType::EXTERN)], types, offset)
+    }
+
+    fn gc_waitable_set_wait(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.waitable-set.wait` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.waitable-set.wait` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(
+            &[ValType::Ref(RefType::EXTERN)],
+            &[ValType::I32, ValType::I32, ValType::Ref(RefType::EXTERNREF)],
+            types,
+            offset,
+        )
+    }
+
+    fn gc_waitable_set_poll(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.waitable-set.poll` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.waitable-set.poll` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(
+            &[ValType::Ref(RefType::EXTERN)],
+            &[ValType::I32, ValType::I32, ValType::Ref(RefType::EXTERNREF)],
+            types,
+            offset,
+        )
+    }
+
+    fn gc_waitable_set_drop(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.waitable-set.drop` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.waitable-set.drop` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_waitable_join(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.waitable.join` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.waitable.join` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(
+            &[
+                ValType::Ref(RefType::EXTERN),
+                ValType::Ref(RefType::EXTERNREF),
+            ],
+            &[],
+            types,
+            offset,
+        )
+    }
+
+    fn gc_subtask_cancel(
+        &mut self,
+        async_: bool,
+        types: &mut TypeAlloc,
+        offset: u64,
+    ) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.subtask.cancel` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.subtask.cancel` requires the `cm-gc` feature",
+            offset,
+        )?;
+        if async_ {
+            require_feature::cm_more_async_builtins(
+                self.features,
+                "async `gc.subtask.cancel` requires the component model more async builtins feature",
+                offset,
+            )?;
+        }
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_subtask_drop(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_async(
+            self.features,
+            "`gc.subtask.drop` requires the component model async feature",
+            offset,
+        )?;
+        require_feature::cm_gc(
+            self.features,
+            "`gc.subtask.drop` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[], types, offset)
+    }
+
+    fn gc_handle_ref_index(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.handle-ref.index` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::Ref(RefType::EXTERN)], &[ValType::I32], types, offset)
+    }
+
+    fn gc_handle_ref_new(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.handle-ref.new` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(&[ValType::I32], &[ValType::Ref(RefType::EXTERN)], types, offset)
+    }
+
+    fn gc_handle_ref_get(&mut self, types: &mut TypeAlloc, offset: u64) -> Result<()> {
+        require_feature::cm_gc(
+            self.features,
+            "`gc.handle-ref.get` requires the `cm-gc` feature",
+            offset,
+        )?;
+        self.push_extern_op(
+            &[ValType::I32],
+            &[ValType::Ref(RefType::EXTERNREF)],
+            types,
+            offset,
+        )
     }
 
     fn check_local_resource(&self, idx: u32, types: &TypeList, offset: u64) -> Result<ValType> {
@@ -2870,6 +3700,10 @@ impl ComponentState {
 
         if !gc && core_type.is_some() {
             bail!(offset, "cannot specify `core-type` without `gc`")
+        }
+
+        if gc && memory.is_some() {
+            bail!(offset, "cannot specify both `gc` and `memory` canonical options")
         }
 
         // Validate `realloc`

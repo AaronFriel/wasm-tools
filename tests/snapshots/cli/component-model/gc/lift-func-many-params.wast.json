@@ -3,7 +3,7 @@
   "commands": [
     {
       "type": "module",
-      "line": 3,
+      "line": 4,
       "filename": "lift-func-many-params.0.wasm",
       "module_type": "binary"
     }

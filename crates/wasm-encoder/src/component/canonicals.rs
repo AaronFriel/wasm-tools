@@ -29,10 +29,10 @@ pub enum CanonicalOption {
     /// The function to use if the async lifting of a function should receive task/stream/future progress events
     /// using a callback.
     Callback(u32),
-    /// The core function type to lower a component function into.
-    CoreType(u32),
     /// Use the GC variant of the canonical ABI.
     Gc,
+    /// The core function type to lower a component function into (legacy/optional extension).
+    CoreType(u32),
 }
 
 impl Encode for CanonicalOption {
@@ -60,12 +60,12 @@ impl Encode for CanonicalOption {
                 sink.push(0x07);
                 idx.encode(sink);
             }
-            Self::CoreType(idx) => {
-                sink.push(0x08);
-                idx.encode(sink);
-            }
             Self::Gc => {
+                sink.push(0x08);
+            }
+            Self::CoreType(idx) => {
                 sink.push(0x09);
+                idx.encode(sink);
             }
         }
     }
@@ -596,6 +596,235 @@ impl CanonicalFunctionSection {
         self
     }
 
+    /// Declare a new `array.new-array` intrinsic.
+    pub fn array_new_array(&mut self, dst: u32, src: u32) -> &mut Self {
+        self.bytes.push(0x43);
+        dst.encode(&mut self.bytes);
+        src.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `array.new-memory` intrinsic.
+    pub fn array_new_memory(&mut self, dst: u32, src: u32) -> &mut Self {
+        self.bytes.push(0x44);
+        dst.encode(&mut self.bytes);
+        src.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `array.new-table` intrinsic.
+    pub fn array_new_table(&mut self, dst: u32, src: u32) -> &mut Self {
+        self.bytes.push(0x45);
+        dst.encode(&mut self.bytes);
+        src.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.resource.new` intrinsic.
+    pub fn gc_resource_new(&mut self, ty_index: u32) -> &mut Self {
+        self.bytes.push(0x46);
+        ty_index.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.resource.drop` intrinsic.
+    pub fn gc_resource_drop(&mut self, ty_index: u32) -> &mut Self {
+        self.bytes.push(0x47);
+        ty_index.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.resource.rep` intrinsic.
+    pub fn gc_resource_rep(&mut self, ty_index: u32) -> &mut Self {
+        self.bytes.push(0x48);
+        ty_index.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.new` intrinsic.
+    pub fn gc_stream_new(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x49);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.cancel-read` intrinsic.
+    pub fn gc_stream_cancel_read(&mut self, ty: u32, async_: bool) -> &mut Self {
+        self.bytes.push(0x4a);
+        ty.encode(&mut self.bytes);
+        self.bytes.push(if async_ { 1 } else { 0 });
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.cancel-write` intrinsic.
+    pub fn gc_stream_cancel_write(&mut self, ty: u32, async_: bool) -> &mut Self {
+        self.bytes.push(0x4b);
+        ty.encode(&mut self.bytes);
+        self.bytes.push(if async_ { 1 } else { 0 });
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.drop-readable` intrinsic.
+    pub fn gc_stream_drop_readable(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x4c);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.drop-writable` intrinsic.
+    pub fn gc_stream_drop_writable(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x4d);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.stream.forward` intrinsic.
+    pub fn gc_stream_forward(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x4e);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.new` intrinsic.
+    pub fn gc_future_new(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x4f);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.cancel-read` intrinsic.
+    pub fn gc_future_cancel_read(&mut self, ty: u32, async_: bool) -> &mut Self {
+        self.bytes.push(0x50);
+        ty.encode(&mut self.bytes);
+        self.bytes.push(if async_ { 1 } else { 0 });
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.cancel-write` intrinsic.
+    pub fn gc_future_cancel_write(&mut self, ty: u32, async_: bool) -> &mut Self {
+        self.bytes.push(0x51);
+        ty.encode(&mut self.bytes);
+        self.bytes.push(if async_ { 1 } else { 0 });
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.drop-readable` intrinsic.
+    pub fn gc_future_drop_readable(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x52);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.drop-writable` intrinsic.
+    pub fn gc_future_drop_writable(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x53);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.future.forward` intrinsic.
+    pub fn gc_future_forward(&mut self, ty: u32) -> &mut Self {
+        self.bytes.push(0x54);
+        ty.encode(&mut self.bytes);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.error-context.drop` intrinsic.
+    pub fn gc_error_context_drop(&mut self) -> &mut Self {
+        self.bytes.push(0x55);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.waitable-set.new` intrinsic.
+    pub fn gc_waitable_set_new(&mut self) -> &mut Self {
+        self.bytes.push(0x56);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.waitable-set.wait` intrinsic.
+    pub fn gc_waitable_set_wait(&mut self) -> &mut Self {
+        self.bytes.push(0x57);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.waitable-set.poll` intrinsic.
+    pub fn gc_waitable_set_poll(&mut self) -> &mut Self {
+        self.bytes.push(0x58);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.waitable-set.drop` intrinsic.
+    pub fn gc_waitable_set_drop(&mut self) -> &mut Self {
+        self.bytes.push(0x59);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.waitable.join` intrinsic.
+    pub fn gc_waitable_join(&mut self) -> &mut Self {
+        self.bytes.push(0x5a);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.subtask.cancel` intrinsic.
+    pub fn gc_subtask_cancel(&mut self, async_: bool) -> &mut Self {
+        self.bytes.push(0x5b);
+        self.bytes.push(if async_ { 1 } else { 0 });
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.subtask.drop` intrinsic.
+    pub fn gc_subtask_drop(&mut self) -> &mut Self {
+        self.bytes.push(0x5c);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.handle-ref.index` intrinsic.
+    pub fn gc_handle_ref_index(&mut self) -> &mut Self {
+        self.bytes.push(0x5d);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.handle-ref.new` intrinsic.
+    pub fn gc_handle_ref_new(&mut self) -> &mut Self {
+        self.bytes.push(0x5e);
+        self.num_added += 1;
+        self
+    }
+
+    /// Declare a new `gc.handle-ref.get` intrinsic.
+    pub fn gc_handle_ref_get(&mut self) -> &mut Self {
+        self.bytes.push(0x5f);
+        self.num_added += 1;
+        self
+    }
+
     fn encode_options<O>(&mut self, options: O) -> &mut Self
     where
         O: IntoIterator<Item = CanonicalOption>,
@@ -619,5 +848,128 @@ impl Encode for CanonicalFunctionSection {
 impl ComponentSection for CanonicalFunctionSection {
     fn id(&self) -> u8 {
         ComponentSectionId::CanonicalFunction.into()
+    }
+}
+
+#[cfg(all(test, feature = "component-model"))]
+mod tests {
+    use super::*;
+    use crate::{
+        Component, ComponentImportSection, ComponentTypeRef, ComponentTypeSection, CoreTypeSection,
+        HeapType, PrimitiveValType, RefType, StorageType,
+    };
+    use wasmparser::WasmFeatures;
+
+    #[test]
+    fn encodes_zero_linear_memory_cm_gc_component() {
+        let mut core_types = CoreTypeSection::new();
+        core_types.ty().core().array(&StorageType::I8, true); // 0: mut bytes
+        core_types.ty().core().array(&StorageType::I8, false); // 1: imm bytes
+        core_types.ty().core().function(
+            [ValType::Ref(RefType {
+                nullable: false,
+                heap_type: HeapType::Concrete(1),
+            })],
+            [ValType::Ref(RefType {
+                nullable: false,
+                heap_type: HeapType::Concrete(1),
+            })],
+        ); // 2: (func (param (ref 1)) (result (ref 1)))
+
+        let mut comp_types = ComponentTypeSection::new();
+        comp_types.ty().resource(
+            ValType::Ref(RefType {
+                nullable: false,
+                heap_type: HeapType::ANY,
+            }),
+            None,
+        ); // 0: local resource (rep (ref any))
+        comp_types.ty().defined_type().own(0); // 1: own 0
+        comp_types
+            .ty()
+            .function()
+            .params([("x", PrimitiveValType::String)])
+            .result(Some(PrimitiveValType::String.into())); // 2: (func (param string) -> string)
+        comp_types
+            .ty()
+            .defined_type()
+            .stream(Some(PrimitiveValType::U32.into())); // 3: stream<u32>
+        comp_types
+            .ty()
+            .defined_type()
+            .future(Some(PrimitiveValType::String.into())); // 4: future<string>
+
+        let mut imports = ComponentImportSection::new();
+        imports.import("f", ComponentTypeRef::Func(2));
+
+        let mut canons = CanonicalFunctionSection::new();
+        canons
+            .lower(0, [CanonicalOption::Gc, CanonicalOption::UTF8])
+            .lower(0, [CanonicalOption::Gc, CanonicalOption::UTF8, CanonicalOption::CoreType(2)])
+            .task_return(Some(PrimitiveValType::String.into()), [CanonicalOption::Gc, CanonicalOption::UTF8])
+            .stream_read(3, [CanonicalOption::Async, CanonicalOption::Gc])
+            .stream_write(3, [CanonicalOption::Async, CanonicalOption::Gc])
+            .future_read(4, [CanonicalOption::Async, CanonicalOption::Gc, CanonicalOption::UTF8])
+            .future_write(4, [CanonicalOption::Async, CanonicalOption::Gc, CanonicalOption::UTF8])
+            .error_context_new([CanonicalOption::Gc, CanonicalOption::UTF8])
+            .error_context_debug_message([CanonicalOption::Gc, CanonicalOption::UTF8])
+            .array_new_array(1, 0)
+            .gc_resource_new(0)
+            .gc_resource_drop(0)
+            .gc_resource_rep(0)
+            .gc_stream_new(3)
+            .gc_stream_cancel_read(3, false)
+            .gc_stream_cancel_write(3, true)
+            .gc_stream_drop_readable(3)
+            .gc_stream_drop_writable(3)
+            .gc_stream_forward(3)
+            .gc_future_new(4)
+            .gc_future_cancel_read(4, false)
+            .gc_future_cancel_write(4, true)
+            .gc_future_drop_readable(4)
+            .gc_future_drop_writable(4)
+            .gc_future_forward(4)
+            .gc_error_context_drop()
+            .gc_waitable_set_new()
+            .gc_waitable_set_wait()
+            .gc_waitable_set_poll()
+            .gc_waitable_set_drop()
+            .gc_waitable_join()
+            .gc_subtask_cancel(true)
+            .gc_subtask_drop()
+            .gc_handle_ref_index()
+            .gc_handle_ref_new()
+            .gc_handle_ref_get();
+
+        let mut component = Component::new();
+        component.section(&core_types);
+        component.section(&comp_types);
+        component.section(&imports);
+        component.section(&canons);
+        let bytes = component.finish();
+
+        let enabled = WasmFeatures::default()
+            | WasmFeatures::GC
+            | WasmFeatures::CM_GC
+            | WasmFeatures::CM_ASYNC
+            | WasmFeatures::CM_MORE_ASYNC_BUILTINS
+            | WasmFeatures::CM_FORWARD
+            | WasmFeatures::CM_ERROR_CONTEXT;
+        wasmparser::Validator::new_with_features(enabled)
+            .validate_all(&bytes)
+            .expect("component-model#773 GC component should validate with CM_GC enabled");
+
+        let disabled = enabled & !WasmFeatures::CM_GC;
+        assert!(
+            wasmparser::Validator::new_with_features(disabled)
+                .validate_all(&bytes)
+                .is_err(),
+            "component-model#773 GC component must fail validation when CM_GC is disabled"
+        );
+
+        let wat = wasmprinter::print_bytes(&bytes).expect("wasmprinter should print #773 builtins");
+        assert!(wat.contains("gc.resource.new"));
+        assert!(wat.contains("gc.handle-ref.get"));
+        assert!(wat.contains("array.new-array"));
     }
 }

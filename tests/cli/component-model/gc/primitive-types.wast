@@ -14,7 +14,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `bool` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -31,7 +31,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `bool` type to core `i8` type, found `i32`"
+  "parameter types, but actual lowering has"
 )
 
 ;; u8
@@ -48,7 +48,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u8` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -65,7 +65,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u8` type to core `i8` type, found `i32`"
+  "parameter types, but actual lowering has"
 )
 
 ;; s8
@@ -82,7 +82,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s8` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -99,7 +99,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s8` type to core `i8` type, found `i32`"
+  "parameter types, but actual lowering has"
 )
 
 ;; u16
@@ -116,7 +116,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u16` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -133,7 +133,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u16` type to core `i16` type, found `i32`"
+  "parameter types, but actual lowering has"
 )
 
 ;; s16
@@ -150,7 +150,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s16` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -167,7 +167,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s16` type to core `i16` type, found `i32`"
+  "parameter types, but actual lowering has"
 )
 
 ;; u32
@@ -184,7 +184,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u32` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -201,7 +201,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u32` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; s32
@@ -218,7 +218,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s32` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -235,7 +235,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s32` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; u64
@@ -252,7 +252,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u64` type to core `i64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -269,7 +269,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u64` type to core `i64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; s64
@@ -286,7 +286,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s64` type to core `i64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -303,7 +303,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `s64` type to core `i64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; f32
@@ -320,7 +320,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `f32` type to core `f32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -337,7 +337,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `f32` type to core `f32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; f64
@@ -354,7 +354,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `f64` type to core `f64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -371,7 +371,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `f64` type to core `f64` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; char
@@ -388,7 +388,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `char` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -405,7 +405,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `char` type to core `i32` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; utf8 strings
@@ -423,7 +423,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc string-encoding=utf8 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -441,7 +441,7 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc string-encoding=utf8 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 ;; utf16 strings
@@ -459,7 +459,7 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc string-encoding=utf16 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i16)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
@@ -477,15 +477,15 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc string-encoding=utf16 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i16)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
-;; compact utf16 strings
+;; compact utf16 strings (#773 uses `(ref array)`)
 
 (component
   (import "f" (func $f (param "x" string)))
-  (core type $s (array i8))
-  (core type $ty (func (param (ref $s))))
+  (core type $ty (func (param (ref array))))
+  (core func (canon lower (func $f) gc string-encoding=latin1+utf16))
   (core func (canon lower (func $f) gc string-encoding=latin1+utf16 (core-type $ty)))
 )
 
@@ -495,14 +495,14 @@
     (core type $ty (func (param anyref)))
     (core func (canon lower (func $f) gc string-encoding=latin1+utf16 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )
 
 (component
   (import "f" (func $f (param "x" (list string))))
-  (core type $s (array i8))
-  (core type $list (array (ref $s)))
+  (core type $list (array (ref array)))
   (core type $ty (func (param (ref $list))))
+  (core func (canon lower (func $f) gc string-encoding=latin1+utf16))
   (core func (canon lower (func $f) gc string-encoding=latin1+utf16 (core-type $ty)))
 )
 
@@ -513,5 +513,5 @@
     (core type $ty (func (param (ref $list))))
     (core func (canon lower (func $f) gc string-encoding=latin1+utf16 (core-type $ty)))
   )
-  "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+  "parameter types, but actual lowering has"
 )

@@ -1,0 +1,21 @@
+(component
+  (core module $m (;0;)
+    (type $str (;0;) (array i8))
+    (type (;1;) (func (param i32 i32 externref) (result i32 externref)))
+    (type (;2;) (func (param (ref $str)) (result i32 externref)))
+    (export "cb" (func 0))
+    (export "f" (func 1))
+    (func (;0;) (type 1) (param i32 i32 externref) (result i32 externref)
+      unreachable
+    )
+    (func (;1;) (type 2) (param (ref $str)) (result i32 externref)
+      unreachable
+    )
+  )
+  (core instance $i (;0;) (instantiate $m))
+  (type (;0;) (func async (param "s" string) (result string)))
+  (alias core export $i "f" (core func (;0;)))
+  (alias core export $i "cb" (core func (;1;)))
+  (func (;0;) (type 0) (canon lift (core func 0) async gc (callback 1)))
+  (export (;1;) "f" (func 0))
+)

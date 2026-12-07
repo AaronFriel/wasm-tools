@@ -24,5 +24,5 @@
                           (export "f" (func (param "x" $list')))))
     (core func (canon lower (func $i "f") gc string-encoding=utf8 (core-type $ty)))
   )
-  "expected to lower component `list` type into `(ref null? (array ...))`, but found `i32`"
+  "declared core type has `[I32]` parameter types, but actual lowering has"
 )

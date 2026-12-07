@@ -1,12 +1,16 @@
 (component
   (type $result (;0;) (result u32 (error u8)))
-  (core type $result (;0;) (struct))
-  (core type $ty (;1;) (func (param (ref null $result))))
+  (core rec
+    (type $base (;0;) (sub (struct (field i8))))
+    (type $ok (;1;) (sub final $base (struct (field i8) (field i32))))
+    (type $err (;2;) (sub final $base (struct (field i8) (field i8))))
+  )
+  (core type $ty (;3;) (func (param (ref $base)) (result (ref $base))))
   (type (;1;)
     (instance
       (alias outer 1 $result (type (;0;)))
       (export (;1;) "ty" (type (eq 0)))
-      (type (;2;) (func (param "x" 1)))
+      (type (;2;) (func (param "x" 1) (result 1)))
       (export (;0;) "f" (func (type 2)))
     )
   )

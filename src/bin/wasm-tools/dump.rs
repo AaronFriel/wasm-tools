@@ -509,7 +509,36 @@ impl<'a> Dump<'a> {
                             | CanonicalFunction::ThreadSuspendThenResume { .. }
                             | CanonicalFunction::ThreadYieldThenResume { .. }
                             | CanonicalFunction::ThreadSuspendThenPromote { .. }
-                            | CanonicalFunction::ThreadYieldThenPromote { .. } => {
+                            | CanonicalFunction::ThreadYieldThenPromote { .. }
+                            | CanonicalFunction::ArrayNewArray { .. }
+                            | CanonicalFunction::ArrayNewMemory { .. }
+                            | CanonicalFunction::ArrayNewTable { .. }
+                            | CanonicalFunction::GcResourceNew { .. }
+                            | CanonicalFunction::GcResourceDrop { .. }
+                            | CanonicalFunction::GcResourceRep { .. }
+                            | CanonicalFunction::GcStreamNew { .. }
+                            | CanonicalFunction::GcStreamCancelRead { .. }
+                            | CanonicalFunction::GcStreamCancelWrite { .. }
+                            | CanonicalFunction::GcStreamDropReadable { .. }
+                            | CanonicalFunction::GcStreamDropWritable { .. }
+                            | CanonicalFunction::GcStreamForward { .. }
+                            | CanonicalFunction::GcFutureNew { .. }
+                            | CanonicalFunction::GcFutureCancelRead { .. }
+                            | CanonicalFunction::GcFutureCancelWrite { .. }
+                            | CanonicalFunction::GcFutureDropReadable { .. }
+                            | CanonicalFunction::GcFutureDropWritable { .. }
+                            | CanonicalFunction::GcFutureForward { .. }
+                            | CanonicalFunction::GcErrorContextDrop
+                            | CanonicalFunction::GcWaitableSetNew
+                            | CanonicalFunction::GcWaitableSetWait
+                            | CanonicalFunction::GcWaitableSetPoll
+                            | CanonicalFunction::GcWaitableSetDrop
+                            | CanonicalFunction::GcWaitableJoin
+                            | CanonicalFunction::GcSubtaskCancel { .. }
+                            | CanonicalFunction::GcSubtaskDrop
+                            | CanonicalFunction::GcHandleRefIndex
+                            | CanonicalFunction::GcHandleRefNew
+                            | CanonicalFunction::GcHandleRefGet => {
                                 ("core func", &mut i.core_funcs)
                             }
                         };

@@ -1,12 +1,16 @@
 (component
   (type $opt (;0;) (option u32))
-  (core type $opt (;0;) (struct))
-  (core type $ty (;1;) (func (param (ref null $opt))))
+  (core rec
+    (type $base (;0;) (sub (struct (field i8))))
+    (type $none (;1;) (sub final $base (struct (field i8))))
+    (type $some (;2;) (sub final $base (struct (field i8) (field i32))))
+  )
+  (core type $ty (;3;) (func (param (ref $base)) (result (ref $base))))
   (type (;1;)
     (instance
       (alias outer 1 $opt (type (;0;)))
       (export (;1;) "ty" (type (eq 0)))
-      (type (;2;) (func (param "x" 1)))
+      (type (;2;) (func (param "x" 1) (result 1)))
       (export (;0;) "f" (func (type 2)))
     )
   )

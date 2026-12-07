@@ -10,7 +10,10 @@ use crate::validator::types::{
     CoreTypeId, EntityType, SnapshotList, TypeAlloc, TypeData, TypeIdentifier, TypeInfo, TypeList,
     Types, TypesKind, TypesRef, TypesRefKind,
 };
-use crate::{AbstractHeapType, CompositeInnerType, HeapType, RefType, StorageType, prelude::*};
+use crate::{
+    ArrayType, CompositeInnerType, CompositeType, FieldType,
+    PackedIndex, RecGroup, RefType, StorageType, StructType, SubType, prelude::*,
+};
 use crate::{
     Error, FuncType, GlobalType, MemoryType, PrimitiveValType, Result, TableType, ValType,
 };
@@ -38,6 +41,9 @@ const MAX_FLAT_ASYNC_PARAMS: usize = 4;
 /// Functions that exceed this limit have their results written to linear memory via an
 /// additional pointer parameter (imports) or return a single pointer value (exports).
 const MAX_FLAT_FUNC_RESULTS: usize = 1;
+/// The maximum number of flat results in the `gc` canonical ABI before
+/// returning `gc_storage_type(result)` directly.
+const MAX_FLAT_GC_RESULTS: usize = 16;
 
 /// The maximum lowered types, including a possible type for a return pointer parameter.
 const MAX_LOWERED_TYPES: usize = MAX_FLAT_FUNC_PARAMS + 1;
@@ -136,173 +142,218 @@ impl Default for LoweredSignature {
     }
 }
 
+fn gc_final_type(
+    types: &mut TypeAlloc,
+    inner: CompositeInnerType,
+    offset: u64,
+) -> Result<CoreTypeId> {
+    types.intern_sub_type(
+        SubType {
+            is_final: true,
+            supertype_idxs: Vec::new(),
+            composite_type: CompositeType {
+                inner,
+                shared: false,
+                descriptor_idx: None,
+                describes_idx: None,
+            },
+        },
+        offset,
+    )
+}
+
+fn gc_discriminant_storage_type(cases: usize) -> StorageType {
+    if cases <= 0x100 {
+        StorageType::I8
+    } else if cases <= 0x10000 {
+        StorageType::I16
+    } else {
+        StorageType::Val(ValType::I32)
+    }
+}
+
+fn gc_nullable_storage_type(st: StorageType) -> StorageType {
+    match st {
+        StorageType::Val(ValType::Ref(r)) => StorageType::Val(ValType::Ref(r.nullable())),
+        other => other,
+    }
+}
+
+pub(crate) fn gc_string_ref_type(
+    types: &mut TypeAlloc,
+    encoding: StringEncoding,
+    offset: u64,
+) -> Result<RefType> {
+    match encoding {
+        StringEncoding::Utf8 => {
+            let id = gc_final_type(
+                types,
+                CompositeInnerType::Array(ArrayType(FieldType {
+                    element_type: StorageType::I8,
+                    mutable: false,
+                })),
+                offset,
+            )?;
+            Ok(RefType::concrete(false, PackedIndex::from_id(id).unwrap()))
+        }
+        StringEncoding::Utf16 => {
+            let id = gc_final_type(
+                types,
+                CompositeInnerType::Array(ArrayType(FieldType {
+                    element_type: StorageType::I16,
+                    mutable: false,
+                })),
+                offset,
+            )?;
+            Ok(RefType::concrete(false, PackedIndex::from_id(id).unwrap()))
+        }
+        StringEncoding::CompactUtf16 => Ok(RefType::ARRAY),
+    }
+}
+
+pub(crate) fn gc_async_results_type(
+    ty: &ComponentValType,
+    types: &mut TypeAlloc,
+    state: &ComponentState,
+    options: &CanonicalOptions,
+    abi: Abi,
+    offset: u64,
+) -> Result<CoreTypeId> {
+    let st = ty.gc_storage_type(types, state, options, abi, offset)?;
+    let field = FieldType {
+        element_type: gc_nullable_storage_type(st),
+        mutable: true,
+    };
+    gc_final_type(
+        types,
+        CompositeInnerType::Struct(StructType {
+            fields: Box::new([field]),
+        }),
+        offset,
+    )
+}
+
+pub(crate) fn gc_stream_array_type(
+    ty: &ComponentValType,
+    mutable_nullable: bool,
+    types: &mut TypeAlloc,
+    state: &ComponentState,
+    options: &CanonicalOptions,
+    abi: Abi,
+    offset: u64,
+) -> Result<CoreTypeId> {
+    let st = ty.gc_storage_type(types, state, options, abi, offset)?;
+    let field = if mutable_nullable {
+        FieldType {
+            element_type: gc_nullable_storage_type(st),
+            mutable: true,
+        }
+    } else {
+        FieldType {
+            element_type: st,
+            mutable: false,
+        }
+    };
+    gc_final_type(
+        types,
+        CompositeInnerType::Array(ArrayType(field)),
+        offset,
+    )
+}
+
+fn gc_variant_base_type(
+    cases: &[Option<ComponentValType>],
+    types: &mut TypeAlloc,
+    state: &ComponentState,
+    options: &CanonicalOptions,
+    abi: Abi,
+    offset: u64,
+) -> Result<CoreTypeId> {
+    let discriminant = FieldType {
+        element_type: gc_discriminant_storage_type(cases.len()),
+        mutable: false,
+    };
+    let base = SubType {
+        is_final: false,
+        supertype_idxs: Vec::new(),
+        composite_type: CompositeType {
+            inner: CompositeInnerType::Struct(StructType {
+                fields: Box::new([discriminant]),
+            }),
+            shared: false,
+            descriptor_idx: None,
+            describes_idx: None,
+        },
+    };
+    let base_idx = PackedIndex::from_rec_group_index(0).unwrap();
+    let mut subtypes = Vec::with_capacity(1 + cases.len());
+    subtypes.push((offset, base));
+    for case_ty in cases {
+        let mut fields = Vec::with_capacity(if case_ty.is_some() { 2 } else { 1 });
+        fields.push(discriminant);
+        if let Some(ty) = case_ty {
+            fields.push(FieldType {
+                element_type: ty.gc_storage_type(types, state, options, abi, offset)?,
+                mutable: false,
+            });
+        }
+        subtypes.push((
+            offset,
+            SubType {
+                is_final: true,
+                supertype_idxs: vec![base_idx],
+                composite_type: CompositeType {
+                    inner: CompositeInnerType::Struct(StructType {
+                        fields: fields.into_boxed_slice(),
+                    }),
+                    shared: false,
+                    descriptor_idx: None,
+                    describes_idx: None,
+                },
+            },
+        ));
+    }
+    let (_, group_id) =
+        types.intern_canonical_rec_group(true, RecGroup::explicit(subtypes), offset)?;
+    Ok(types[group_id].start)
+}
+
 impl PrimitiveValType {
-    pub(crate) fn lower_gc(
+    pub(crate) fn gc_storage_type(
         &self,
-        types: &TypeList,
-        _abi: Abi,
+        types: &mut TypeAlloc,
         options: &CanonicalOptions,
         offset: u64,
-        core: ArgOrField,
+    ) -> Result<StorageType> {
+        Ok(match self {
+            PrimitiveValType::Bool | PrimitiveValType::S8 | PrimitiveValType::U8 => {
+                StorageType::I8
+            }
+            PrimitiveValType::S16 | PrimitiveValType::U16 => StorageType::I16,
+            PrimitiveValType::S32 | PrimitiveValType::U32 | PrimitiveValType::Char => {
+                StorageType::Val(ValType::I32)
+            }
+            PrimitiveValType::F32 => StorageType::Val(ValType::F32),
+            PrimitiveValType::S64 | PrimitiveValType::U64 => StorageType::Val(ValType::I64),
+            PrimitiveValType::F64 => StorageType::Val(ValType::F64),
+            PrimitiveValType::String => StorageType::Val(ValType::Ref(gc_string_ref_type(
+                types,
+                options.string_encoding,
+                offset,
+            )?)),
+            PrimitiveValType::ErrorContext => StorageType::Val(ValType::Ref(RefType::EXTERN)),
+        })
+    }
+
+    pub(crate) fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        options: &CanonicalOptions,
+        out: &mut Vec<ValType>,
+        offset: u64,
     ) -> Result<()> {
-        match (self, core) {
-            (
-                PrimitiveValType::Bool,
-                ArgOrField::Field(StorageType::I8) | ArgOrField::Arg(ValType::I32),
-            ) => Ok(()),
-            (PrimitiveValType::Bool, ArgOrField::Arg(_)) => bail!(
-                offset,
-                "expected to lower component `bool` type to core `i32` type, found `{core}`"
-            ),
-            (PrimitiveValType::Bool, ArgOrField::Field(_)) => bail!(
-                offset,
-                "expected to lower component `bool` type to core `i8` type, found `{core}`"
-            ),
-
-            (
-                PrimitiveValType::S8,
-                ArgOrField::Field(StorageType::I8) | ArgOrField::Arg(ValType::I32),
-            ) => Ok(()),
-            (PrimitiveValType::S8, ArgOrField::Arg(_)) => bail!(
-                offset,
-                "expected to lower component `s8` type to core `i32` type, found `{core}`"
-            ),
-            (PrimitiveValType::S8, ArgOrField::Field(_)) => bail!(
-                offset,
-                "expected to lower component `s8` type to core `i8` type, found `{core}`"
-            ),
-
-            (
-                PrimitiveValType::U8,
-                ArgOrField::Field(StorageType::I8) | ArgOrField::Arg(ValType::I32),
-            ) => Ok(()),
-            (PrimitiveValType::U8, ArgOrField::Arg(_)) => bail!(
-                offset,
-                "expected to lower component `u8` type to core `i32` type, found `{core}`"
-            ),
-            (PrimitiveValType::U8, ArgOrField::Field(_)) => bail!(
-                offset,
-                "expected to lower component `u8` type to core `i8` type, found `{core}`"
-            ),
-
-            (
-                PrimitiveValType::S16,
-                ArgOrField::Field(StorageType::I16) | ArgOrField::Arg(ValType::I32),
-            ) => Ok(()),
-            (PrimitiveValType::S16, ArgOrField::Arg(_)) => bail!(
-                offset,
-                "expected to lower component `s16` type to core `i32` type, found `{core}`"
-            ),
-            (PrimitiveValType::S16, ArgOrField::Field(_)) => bail!(
-                offset,
-                "expected to lower component `s16` type to core `i16` type, found `{core}`"
-            ),
-
-            (
-                PrimitiveValType::U16,
-                ArgOrField::Field(StorageType::I16) | ArgOrField::Arg(ValType::I32),
-            ) => Ok(()),
-            (PrimitiveValType::U16, ArgOrField::Arg(_)) => bail!(
-                offset,
-                "expected to lower component `u16` type to core `i32` type, found `{core}`"
-            ),
-            (PrimitiveValType::U16, ArgOrField::Field(_)) => bail!(
-                offset,
-                "expected to lower component `u16` type to core `i16` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::S32, _) if core.as_val_type() == Some(ValType::I32) => Ok(()),
-            (PrimitiveValType::S32, _) => bail!(
-                offset,
-                "expected to lower component `s32` type to core `i32` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::U32, _) if core.as_val_type() == Some(ValType::I32) => Ok(()),
-            (PrimitiveValType::U32, _) => bail!(
-                offset,
-                "expected to lower component `u32` type to core `i32` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::S64, _) if core.as_val_type() == Some(ValType::I64) => Ok(()),
-            (PrimitiveValType::S64, _) => bail!(
-                offset,
-                "expected to lower component `s64` type to core `i64` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::U64, _) if core.as_val_type() == Some(ValType::I64) => Ok(()),
-            (PrimitiveValType::U64, _) => bail!(
-                offset,
-                "expected to lower component `u64` type to core `i64` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::F32, _) if core.as_val_type() == Some(ValType::F32) => Ok(()),
-            (PrimitiveValType::F32, _) => bail!(
-                offset,
-                "expected to lower component `f32` type to core `f32` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::F64, _) if core.as_val_type() == Some(ValType::F64) => Ok(()),
-            (PrimitiveValType::F64, _) => bail!(
-                offset,
-                "expected to lower component `f64` type to core `f64` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::Char, _) if core.as_val_type() == Some(ValType::I32) => Ok(()),
-            (PrimitiveValType::Char, _) => bail!(
-                offset,
-                "expected to lower component `char` type to core `i32` type, found `{core}`"
-            ),
-
-            (PrimitiveValType::String, _) => {
-                let type_mismatch_err = || {
-                    let expected = match options.string_encoding {
-                        StringEncoding::Utf8 | StringEncoding::CompactUtf16 => {
-                            "(ref null? (array (mut? i8)))"
-                        }
-                        StringEncoding::Utf16 => "(ref null? (array (mut? i16)))",
-                    };
-                    bail!(
-                        offset,
-                        "expected to lower component `string` type to core `{expected}` \
-                         type, found `{core}`"
-                    )
-                };
-
-                match core.as_concrete_ref() {
-                    Some(id) => match types[id].composite_type.inner {
-                        CompositeInnerType::Array(ty) => {
-                            match (options.string_encoding, ty.0.element_type) {
-                                (
-                                    StringEncoding::Utf8 | StringEncoding::CompactUtf16,
-                                    StorageType::I8,
-                                )
-                                | (StringEncoding::Utf16, StorageType::I16) => Ok(()),
-                                _ => type_mismatch_err(),
-                            }
-                        }
-                        _ => type_mismatch_err(),
-                    },
-                    _ => type_mismatch_err(),
-                }
-            }
-
-            (PrimitiveValType::ErrorContext, _) => {
-                if let Some(r) = core.as_ref_type() {
-                    if let HeapType::Abstract {
-                        shared: _,
-                        ty: AbstractHeapType::Extern,
-                    } = r.heap_type()
-                    {
-                        return Ok(());
-                    }
-                }
-                bail!(
-                    offset,
-                    "expected to lower component `error-context` type into core `(ref null? extern)` type, but \
-                     found `{core}`",
-                )
-            }
-        }
+        out.push(self.gc_storage_type(types, options, offset)?.unpack());
+        Ok(())
     }
 }
 
@@ -764,17 +815,54 @@ impl ComponentValType {
         }
     }
 
-    fn lower_gc(
+    pub(crate) fn gc_storage_type(
         &self,
-        types: &TypeList,
-        abi: Abi,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
         options: &CanonicalOptions,
+        abi: Abi,
         offset: u64,
-        core: ArgOrField,
+    ) -> Result<StorageType> {
+        match self {
+            ComponentValType::Primitive(ty) => ty.gc_storage_type(types, options, offset),
+            ComponentValType::Type(ty) => {
+                types[*ty]
+                    .clone()
+                    .gc_storage_type(types, state, options, abi, offset)
+            }
+        }
+    }
+
+    pub(crate) fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        out: &mut Vec<ValType>,
+        offset: u64,
     ) -> Result<()> {
         match self {
-            ComponentValType::Primitive(ty) => ty.lower_gc(types, abi, options, offset, core),
-            ComponentValType::Type(ty) => types[*ty].lower_gc(types, abi, options, offset, core),
+            ComponentValType::Primitive(ty) => ty.flatten_gc(types, options, out, offset),
+            ComponentValType::Type(ty) => {
+                types[*ty]
+                    .clone()
+                    .flatten_gc(types, state, options, abi, out, offset)
+            }
+        }
+    }
+
+    pub(crate) fn contains_local_anyref_borrow(
+        &self,
+        types: &TypeList,
+        state: &ComponentState,
+    ) -> bool {
+        if !self.abi(types).contains_borrow() {
+            return false;
+        }
+        match self {
+            ComponentValType::Primitive(_) => false,
+            ComponentValType::Type(ty) => types[*ty].contains_local_anyref_borrow(types, state),
         }
     }
 
@@ -1173,15 +1261,6 @@ pub(crate) enum Abi {
     Lower,
 }
 
-impl Abi {
-    fn invert(&self) -> Self {
-        match self {
-            Abi::Lift => Abi::Lower,
-            Abi::Lower => Abi::Lift,
-        }
-    }
-}
-
 /// Context used when determining the flat wasm types for a component model
 /// type.
 #[derive(Copy, Clone)]
@@ -1209,89 +1288,44 @@ impl FlattenCx<'_> {
     }
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ArgOrField {
-    /// Lifting to, or lowering from, an argument value.
-    Arg(ValType),
-    /// Lifting to, or lowering from, a struct field or array element.
-    Field(StorageType),
-}
-
-impl From<ValType> for ArgOrField {
-    fn from(v: ValType) -> Self {
-        Self::Arg(v)
-    }
-}
-
-impl From<StorageType> for ArgOrField {
-    fn from(v: StorageType) -> Self {
-        Self::Field(v)
-    }
-}
-
-impl core::fmt::Display for ArgOrField {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ArgOrField::Arg(ty) => core::fmt::Display::fmt(ty, f),
-            ArgOrField::Field(ty) => core::fmt::Display::fmt(ty, f),
-        }
-    }
-}
-
-impl ArgOrField {
-    pub(crate) fn as_val_type(self) -> Option<ValType> {
-        match self {
-            ArgOrField::Arg(ty) | ArgOrField::Field(StorageType::Val(ty)) => Some(ty),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn as_ref_type(self) -> Option<RefType> {
-        self.as_val_type()?.as_reference_type()
-    }
-
-    pub(crate) fn as_concrete_ref(self) -> Option<CoreTypeId> {
-        match self.as_ref_type()?.heap_type() {
-            HeapType::Abstract { .. } => None,
-            HeapType::Concrete(idx) | HeapType::Exact(idx) => {
-                let id = idx
-                    .as_core_type_id()
-                    .expect("validation only sees core type ids");
-                Some(id)
-            }
-        }
-    }
-}
-
-pub(crate) enum LoweredFuncType {
-    New(FuncType),
-    Existing(CoreTypeId),
-}
-
-impl LoweredFuncType {
-    pub(crate) fn intern(self, types: &mut TypeAlloc, offset: u64) -> Result<CoreTypeId> {
-        match self {
-            LoweredFuncType::New(ty) => types.intern_func_type(ty, offset),
-            LoweredFuncType::Existing(id) => Ok(id),
-        }
-    }
-}
-
 impl ComponentFuncType {
     /// Lowers the component function type to core parameter and result types for the
     /// canonical ABI.
     pub(crate) fn lower(
         &self,
-        types: &TypeList,
+        types: &mut TypeAlloc,
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
         offset: u64,
-    ) -> Result<LoweredFuncType> {
+    ) -> Result<CoreTypeId> {
+        self.lower_impl(types, state, options, abi, false, offset)
+    }
+
+    /// Lowers a `task.return` result type to a core function type for the canonical ABI.
+    pub(crate) fn lower_task_return(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        offset: u64,
+    ) -> Result<CoreTypeId> {
+        self.lower_impl(types, state, options, Abi::Lower, true, offset)
+    }
+
+    fn lower_impl(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        is_task_return: bool,
+        offset: u64,
+    ) -> Result<CoreTypeId> {
         let mut sig = LoweredSignature::default();
 
         if options.gc {
-            return self.lower_gc(types, abi, options, offset);
+            return self.flatten_functype_gc(types, state, options, abi, is_task_return, offset);
         }
 
         let ptr_size = match options.memory {
@@ -1309,6 +1343,13 @@ impl ComponentFuncType {
         }
 
         for (_, ty) in self.params.iter() {
+            if abi == Abi::Lift && ty.contains_local_anyref_borrow(types, state) {
+                bail!(
+                    offset,
+                    "cannot pass `borrow` of resource with `(ref any)` representation \
+                     without `gc` canonical option"
+                );
+            }
             // Check to see if `ty` has a pointer somewhere in it, needed for
             // any type that transitively contains either a string or a list.
             // In this situation lowered functions must specify `memory`, and
@@ -1402,48 +1443,93 @@ impl ComponentFuncType {
             }
         }
 
-        Ok(LoweredFuncType::New(sig.into_func_type()))
+        types.intern_func_type(sig.into_func_type(), offset)
     }
 
-    fn lower_gc(
+    fn flatten_functype_gc(
         &self,
-        types: &TypeList,
-        abi: Abi,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
         options: &CanonicalOptions,
+        abi: Abi,
+        is_task_return: bool,
         offset: u64,
-    ) -> Result<LoweredFuncType> {
-        let core_type_id = options.core_type.unwrap();
-        let core_func_ty = types[core_type_id].unwrap_func();
-
-        ensure!(
-            core_func_ty.params().len() == self.params.len(),
-            offset,
-            "declared `core-type` has {} parameters, but component function has {} parameters",
-            core_func_ty.params().len(),
-            self.params.len(),
-        );
-        for (core, (_name, comp)) in core_func_ty.params().iter().zip(self.params.iter()) {
-            comp.lower_gc(types, abi.invert(), options, offset, (*core).into())?;
+    ) -> Result<CoreTypeId> {
+        let mut flat_params = Vec::new();
+        for (_, param_ty) in self.params.iter() {
+            param_ty.flatten_gc(types, state, options, abi, &mut flat_params, offset)?;
         }
 
-        ensure!(
-            core_func_ty.results().len() == usize::from(self.result.is_some()),
-            offset,
-            "declared `core-type` has {} results, but component function has {} results",
-            core_func_ty.results().len(),
-            usize::from(self.result.is_some()),
-        );
-        if let Some(result) = self.result {
-            result.lower_gc(
-                types,
-                abi,
-                options,
-                offset,
-                core_func_ty.results()[0].into(),
-            )?;
+        let max_flat_params = if abi == Abi::Lower && options.concurrency.is_async() {
+            MAX_FLAT_ASYNC_PARAMS
+        } else {
+            MAX_FLAT_FUNC_PARAMS
+        };
+
+        if flat_params.len() > max_flat_params {
+            if is_task_return {
+                debug_assert_eq!(self.params.len(), 1);
+                let st = self.params[0]
+                    .1
+                    .gc_storage_type(types, state, options, abi, offset)?;
+                flat_params = vec![st.unpack()];
+            } else {
+                let fields = self
+                    .params
+                    .iter()
+                    .map(|(_, p)| {
+                        Ok(FieldType {
+                            element_type: p.gc_storage_type(types, state, options, abi, offset)?,
+                            mutable: false,
+                        })
+                    })
+                    .collect::<Result<Box<[_]>>>()?;
+                let struct_id = gc_final_type(
+                    types,
+                    CompositeInnerType::Struct(StructType { fields }),
+                    offset,
+                )?;
+                flat_params = vec![ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(struct_id).unwrap(),
+                ))];
+            }
         }
 
-        Ok(LoweredFuncType::Existing(core_type_id))
+        let mut flat_results = Vec::new();
+        if let Some(result_ty) = &self.result {
+            result_ty.flatten_gc(types, state, options, abi, &mut flat_results, offset)?;
+        }
+
+        match (abi, options.concurrency) {
+            (Abi::Lift | Abi::Lower, Concurrency::Sync) => {
+                if flat_results.len() > MAX_FLAT_GC_RESULTS {
+                    let result_ty = self.result.as_ref().unwrap();
+                    let st = result_ty.gc_storage_type(types, state, options, abi, offset)?;
+                    flat_results = vec![st.unpack()];
+                }
+            }
+            (Abi::Lift, Concurrency::Async { callback }) => {
+                flat_results = if callback.is_some() {
+                    vec![ValType::I32, ValType::Ref(RefType::EXTERNREF)]
+                } else {
+                    Vec::new()
+                };
+            }
+            (Abi::Lower, Concurrency::Async { callback: _ }) => {
+                if let Some(result_ty) = &self.result {
+                    let out_struct_id =
+                        gc_async_results_type(result_ty, types, state, options, abi, offset)?;
+                    flat_params.push(ValType::Ref(RefType::concrete(
+                        false,
+                        PackedIndex::from_id(out_struct_id).unwrap(),
+                    )));
+                }
+                flat_results = vec![ValType::I32, ValType::Ref(RefType::EXTERNREF)];
+            }
+        }
+
+        types.intern_func_type(FuncType::new(flat_params, flat_results), offset)
     }
 }
 
@@ -1466,23 +1552,37 @@ pub struct RecordType {
 }
 
 impl RecordType {
-    fn lower_gc(
+    fn gc_storage_type(
         &self,
-        types: &TypeList,
-        abi: Abi,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
         options: &CanonicalOptions,
+        abi: Abi,
         offset: u64,
-        core: ArgOrField,
-    ) -> Result<()> {
-        lower_gc_product_type(
+    ) -> Result<StorageType> {
+        gc_product_storage_type(
             self.fields.values(),
             types,
-            abi,
+            state,
             options,
+            abi,
             offset,
-            core,
-            "record",
         )
+    }
+
+    fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        out: &mut Vec<ValType>,
+        offset: u64,
+    ) -> Result<()> {
+        for ty in self.fields.values() {
+            ty.flatten_gc(types, state, options, abi, out, offset)?;
+        }
+        Ok(())
     }
 }
 
@@ -1498,41 +1598,45 @@ pub struct VariantType {
 }
 
 impl VariantType {
-    fn lower_gc(
-        &self,
-        types: &TypeList,
-        abi: Abi,
-        options: &CanonicalOptions,
-        offset: u64,
-        core: ArgOrField,
-    ) -> Result<()> {
-        lower_gc_sum_type(types, abi, options, offset, core, "variant")
+    fn has_payload(&self) -> bool {
+        self.cases.values().any(|c| c.ty.is_some())
     }
-}
 
-/// Common helper for lowering sum types (variants, options, and results) to
-/// core GC types.
-fn lower_gc_sum_type(
-    types: &TypeList,
-    _abi: Abi,
-    _options: &CanonicalOptions,
-    offset: u64,
-    core: ArgOrField,
-    kind: &str,
-) -> Result<()> {
-    if let Some(id) = core.as_concrete_ref() {
-        if let CompositeInnerType::Struct(ty) = &types[id].composite_type.inner {
-            if ty.fields.is_empty() {
-                return Ok(());
-            }
+    fn gc_storage_type(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        offset: u64,
+    ) -> Result<StorageType> {
+        if self.has_payload() {
+            let cases: Vec<_> = self.cases.values().map(|c| c.ty).collect();
+            let base_id = gc_variant_base_type(&cases, types, state, options, abi, offset)?;
+            Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+                false,
+                PackedIndex::from_id(base_id).unwrap(),
+            ))))
+        } else {
+            Ok(gc_discriminant_storage_type(self.cases.len()))
         }
     }
 
-    bail!(
-        offset,
-        "expected to lower component `{kind}` type to core `(ref null? (struct))`, \
-         but found `{core}`",
-    )
+    fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        out: &mut Vec<ValType>,
+        offset: u64,
+    ) -> Result<()> {
+        out.push(
+            self.gc_storage_type(types, state, options, abi, offset)?
+                .unpack(),
+        );
+        Ok(())
+    }
 }
 
 /// Represents a tuple type.
@@ -1547,23 +1651,30 @@ pub struct TupleType {
 }
 
 impl TupleType {
-    fn lower_gc(
+    fn gc_storage_type(
         &self,
-        types: &TypeList,
-        abi: Abi,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
         options: &CanonicalOptions,
+        abi: Abi,
         offset: u64,
-        core: ArgOrField,
+    ) -> Result<StorageType> {
+        gc_product_storage_type(self.types.iter(), types, state, options, abi, offset)
+    }
+
+    fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        out: &mut Vec<ValType>,
+        offset: u64,
     ) -> Result<()> {
-        lower_gc_product_type(
-            self.types.iter(),
-            types,
-            abi,
-            options,
-            offset,
-            core,
-            "tuple",
-        )
+        for ty in self.types.iter() {
+            ty.flatten_gc(types, state, options, abi, out, offset)?;
+        }
+        Ok(())
     }
 }
 
@@ -2085,40 +2196,40 @@ impl ComponentDefinedType {
         }
     }
 
-    fn lower_gc(
+    pub(crate) fn gc_storage_type(
         &self,
-        types: &TypeList,
-        abi: Abi,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
         options: &CanonicalOptions,
+        abi: Abi,
         offset: u64,
-        core: ArgOrField,
-    ) -> Result<()> {
+    ) -> Result<StorageType> {
         match self {
-            ComponentDefinedType::Primitive(ty) => ty.lower_gc(types, abi, options, offset, core),
+            ComponentDefinedType::Primitive(ty) => ty.gc_storage_type(types, options, offset),
 
-            ComponentDefinedType::Record(ty) => ty.lower_gc(types, abi, options, offset, core),
+            ComponentDefinedType::Record(ty) => {
+                ty.gc_storage_type(types, state, options, abi, offset)
+            }
 
-            ComponentDefinedType::Variant(ty) => ty.lower_gc(types, abi, options, offset, core),
+            ComponentDefinedType::Variant(ty) => {
+                ty.gc_storage_type(types, state, options, abi, offset)
+            }
 
             ComponentDefinedType::List { element: ty, .. }
             | ComponentDefinedType::FixedLengthList { element: ty, .. } => {
-                let id = match core.as_concrete_ref() {
-                    Some(id) => id,
-                    None => bail!(
-                        offset,
-                        "expected to lower component `list` type into `(ref null? (array ...))`, but \
-                         found `{core}`",
-                    ),
-                };
-                let array_ty = match types[id].composite_type.inner {
-                    CompositeInnerType::Array(ty) => ty,
-                    _ => bail!(
-                        offset,
-                        "expected to lower component `list` type into `(ref null? (array ...))`, but \
-                         found `{core}`",
-                    ),
-                };
-                ty.lower_gc(types, abi, options, offset, array_ty.0.element_type.into())
+                let elem_st = ty.gc_storage_type(types, state, options, abi, offset)?;
+                let id = gc_final_type(
+                    types,
+                    CompositeInnerType::Array(ArrayType(FieldType {
+                        element_type: elem_st,
+                        mutable: false,
+                    })),
+                    offset,
+                )?;
+                Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(id).unwrap(),
+                ))))
             }
 
             ComponentDefinedType::Map { .. } => bail!(
@@ -2126,103 +2237,168 @@ impl ComponentDefinedType {
                 "GC lowering for component `map` type is not yet implemented"
             ),
 
-            ComponentDefinedType::Tuple(ty) => ty.lower_gc(types, abi, options, offset, core),
+            ComponentDefinedType::Tuple(ty) => {
+                ty.gc_storage_type(types, state, options, abi, offset)
+            }
 
             ComponentDefinedType::Flags(flags) => {
                 assert!(flags.len() <= 32, "required by validation");
-                if core.as_val_type() == Some(ValType::I32) {
-                    Ok(())
+                if flags.len() <= 8 {
+                    Ok(StorageType::I8)
+                } else if flags.len() <= 16 {
+                    Ok(StorageType::I16)
                 } else {
-                    bail!(
-                        offset,
-                        "expected to lower component `flags` type into core `i32` type, but \
-                         found `{core}`",
-                    )
+                    Ok(StorageType::Val(ValType::I32))
                 }
             }
 
-            ComponentDefinedType::Enum(_) => {
-                if core.as_val_type() == Some(ValType::I32) {
-                    Ok(())
-                } else {
-                    bail!(
+            ComponentDefinedType::Enum(cases) => Ok(gc_discriminant_storage_type(cases.len())),
+
+            ComponentDefinedType::Option { ty, .. } => {
+                let base_id = gc_variant_base_type(
+                    &[None, Some(*ty)],
+                    types,
+                    state,
+                    options,
+                    abi,
+                    offset,
+                )?;
+                Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(base_id).unwrap(),
+                ))))
+            }
+
+            ComponentDefinedType::Result { ok, err, .. } => {
+                if ok.is_some() || err.is_some() {
+                    let base_id = gc_variant_base_type(
+                        &[*ok, *err],
+                        types,
+                        state,
+                        options,
+                        abi,
                         offset,
-                        "expected to lower component `enum` type into core `i32` type, but \
-                         found `{core}`",
-                    )
+                    )?;
+                    Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+                        false,
+                        PackedIndex::from_id(base_id).unwrap(),
+                    ))))
+                } else {
+                    Ok(StorageType::I8)
                 }
             }
 
-            ComponentDefinedType::Option { .. } => {
-                lower_gc_sum_type(types, abi, options, offset, core, "option")
-            }
-
-            ComponentDefinedType::Result { .. } => {
-                lower_gc_sum_type(types, abi, options, offset, core, "result")
+            ComponentDefinedType::Borrow(id) => {
+                let ty = match abi {
+                    Abi::Lift => state
+                        .local_resource_rep(id.resource())
+                        .unwrap_or(ValType::Ref(RefType::EXTERN)),
+                    Abi::Lower => ValType::Ref(RefType::EXTERN),
+                };
+                Ok(StorageType::Val(ty))
             }
 
             ComponentDefinedType::Own(_)
-            | ComponentDefinedType::Borrow(_)
             | ComponentDefinedType::Future { .. }
-            | ComponentDefinedType::Stream { .. } => {
-                if let Some(r) = core.as_ref_type() {
-                    if let HeapType::Abstract {
-                        shared: _,
-                        ty: AbstractHeapType::Extern,
-                    } = r.heap_type()
-                    {
-                        return Ok(());
-                    }
-                }
-                bail!(
-                    offset,
-                    "expected to lower component `{}` type into core `(ref null? extern)` type, but \
-                     found `{core}`",
-                    self.desc()
-                )
+            | ComponentDefinedType::Stream { .. } => Ok(StorageType::Val(ValType::Ref(RefType::EXTERN))),
+        }
+    }
+
+    pub(crate) fn flatten_gc(
+        &self,
+        types: &mut TypeAlloc,
+        state: &ComponentState,
+        options: &CanonicalOptions,
+        abi: Abi,
+        out: &mut Vec<ValType>,
+        offset: u64,
+    ) -> Result<()> {
+        match self {
+            ComponentDefinedType::Record(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
+            ComponentDefinedType::Tuple(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
+            ComponentDefinedType::Variant(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
+            other => {
+                out.push(other.gc_storage_type(types, state, options, abi, offset)?.unpack());
+                Ok(())
             }
+        }
+    }
+
+    fn contains_local_anyref_borrow(&self, types: &TypeList, state: &ComponentState) -> bool {
+        if !self.abi().contains_borrow() {
+            return false;
+        }
+        match self {
+            ComponentDefinedType::Borrow(id) => {
+                state.local_resource_rep(id.resource()) == Some(ValType::Ref(RefType::ANY))
+            }
+            ComponentDefinedType::Record(r) => r
+                .fields
+                .values()
+                .any(|ty| ty.contains_local_anyref_borrow(types, state)),
+            ComponentDefinedType::Variant(v) => v
+                .cases
+                .values()
+                .filter_map(|c| c.ty.as_ref())
+                .any(|ty| ty.contains_local_anyref_borrow(types, state)),
+            ComponentDefinedType::Tuple(t) => t
+                .types
+                .iter()
+                .any(|ty| ty.contains_local_anyref_borrow(types, state)),
+            ComponentDefinedType::List { element, .. }
+            | ComponentDefinedType::FixedLengthList { element, .. } => {
+                element.contains_local_anyref_borrow(types, state)
+            }
+            ComponentDefinedType::Option { ty, .. } => {
+                ty.contains_local_anyref_borrow(types, state)
+            }
+            ComponentDefinedType::Result { ok, err, .. } => ok
+                .iter()
+                .chain(err.iter())
+                .any(|ty| ty.contains_local_anyref_borrow(types, state)),
+            ComponentDefinedType::Map { key, value, .. } => {
+                key.contains_local_anyref_borrow(types, state)
+                    || value.contains_local_anyref_borrow(types, state)
+            }
+            ComponentDefinedType::Primitive(_)
+            | ComponentDefinedType::Flags(_)
+            | ComponentDefinedType::Enum(_)
+            | ComponentDefinedType::Own(_)
+            | ComponentDefinedType::Future { .. }
+            | ComponentDefinedType::Stream { .. } => false,
         }
     }
 }
 
-/// Shared helper for lowering component record and tuple types to core GC
-/// types.
-fn lower_gc_product_type<'a, I>(
+fn gc_product_storage_type<'a, I>(
     fields: I,
-    types: &TypeList,
-    abi: Abi,
+    types: &mut TypeAlloc,
+    state: &ComponentState,
     options: &CanonicalOptions,
+    abi: Abi,
     offset: u64,
-    core: ArgOrField,
-    kind: &str,
-) -> core::result::Result<(), Error>
+) -> Result<StorageType>
 where
     I: IntoIterator<Item = &'a ComponentValType>,
-    I::IntoIter: ExactSizeIterator,
 {
-    let fields = fields.into_iter();
-    let fields_len = fields.len();
-
-    if let Some(id) = core.as_concrete_ref() {
-        if let CompositeInnerType::Struct(ty) = &types[id].composite_type.inner {
-            ensure!(
-                ty.fields.len() == fields_len,
-                offset,
-                "core `struct` has {} fields, but component `{kind}` has {fields_len} fields",
-                ty.fields.len(),
-            );
-            for (core, comp) in ty.fields.iter().zip(fields) {
-                comp.lower_gc(types, abi, options, offset, core.element_type.into())?;
-            }
-            return Ok(());
-        }
-    }
-
-    bail!(
+    let fields = fields
+        .into_iter()
+        .map(|ty| {
+            Ok(FieldType {
+                element_type: ty.gc_storage_type(types, state, options, abi, offset)?,
+                mutable: false,
+            })
+        })
+        .collect::<Result<Box<[_]>>>()?;
+    let id = gc_final_type(
+        types,
+        CompositeInnerType::Struct(StructType { fields }),
         offset,
-        "expected to lower component `{kind}` type to core `(ref null? (struct ...))`, \
-         but found `{core}`",
-    )
+    )?;
+    Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+        false,
+        PackedIndex::from_id(id).unwrap(),
+    ))))
 }
 
 /// An opaque identifier intended to be used to distinguish whether two

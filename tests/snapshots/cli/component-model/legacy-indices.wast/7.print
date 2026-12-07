@@ -1,5 +1,5 @@
 (component
-  (core type $ty (;0;) (func (param externref)))
+  (core type $ty (;0;) (func (param (ref extern))))
   (type (;0;)
     (instance
       (export (;0;) "r" (type (sub resource)))

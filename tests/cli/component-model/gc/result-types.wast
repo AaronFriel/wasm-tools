@@ -1,57 +1,48 @@
 ;; RUN: wast --assert default --snapshot tests/snapshots % -f gc,cm-gc
 
-;; Basic.
+;; Basic lowering without explicit core-type.
 (component
   (type $result (result u32 (error u8)))
 
-  (core type $result (struct))
-  (core type $ty (func (param (ref $result))))
-
   (import "i" (instance $i
                 (export "ty" (type $result' (eq $result)))
-                (export "f" (func (param "x" $result')))))
-  (core func (canon lower (func $i "f") gc (core-type $ty)))
+                (export "f" (func (param "x" $result') (result $result')))))
+  (core func (canon lower (func $i "f") gc))
 )
 
-;; With a nullable reference.
-(component
-  (type $result (result u32 (error u8)))
-
-  (core type $result (struct))
-  (core type $ty (func (param (ref null $result))))
-
-  (import "i" (instance $i
-                (export "ty" (type $result' (eq $result)))
-                (export "f" (func (param "x" $result')))))
-  (core func (canon lower (func $i "f") gc (core-type $ty)))
-)
-
-;; With a custom rec group.
+;; Explicit #773 rec group matching (canon lower).
 (component
   (type $result (result u32 (error u8)))
 
   (core rec
-    (type $result (struct))
-    (type $ty (func (param (ref null $result)))))
+    (type $base (sub (struct (field i8))))
+    (type $ok (sub final $base (struct (field i8) (field i32))))
+    (type $err (sub final $base (struct (field i8) (field i8))))
+  )
+  (core type $ty (func (param (ref $base)) (result (ref $base))))
 
   (import "i" (instance $i
                 (export "ty" (type $result' (eq $result)))
-                (export "f" (func (param "x" $result')))))
+                (export "f" (func (param "x" $result') (result $result')))))
   (core func (canon lower (func $i "f") gc (core-type $ty)))
 )
 
-;; With a custom subtype.
+;; Lift accepting nullable base param and returning concrete ok subtype.
 (component
-  (type $result (result u32 (error u8)))
+  (type $result' (result u32 (error u8)))
+  (export $result "result" (type $result'))
 
-  (core type $base (sub (struct)))
-  (core type $result (sub $base (struct)))
-  (core type $ty (func (param (ref null $result))))
-
-  (import "i" (instance $i
-                (export "ty" (type $result' (eq $result)))
-                (export "f" (func (param "x" $result')))))
-  (core func (canon lower (func $i "f") gc (core-type $ty)))
+  (core module $m
+    (rec
+      (type $base (sub (struct (field i8))))
+      (type $ok (sub final $base (struct (field i8) (field i32))))
+      (type $err (sub final $base (struct (field i8) (field i8))))
+    )
+    (func (export "f") (param (ref null $base)) (result (ref $ok)) unreachable)
+  )
+  (core instance $i (instantiate $m))
+  (func (export "f") (param "x" $result) (result $result)
+    (canon lift (core func $i "f") gc))
 )
 
 ;; Unexpected fields in struct type.
@@ -67,7 +58,7 @@
                           (export "f" (func (param "x" $result')))))
     (core func (canon lower (func $i "f") gc (core-type $ty)))
   )
-  "expected to lower component `result` type to core `(ref null? (struct))`"
+  "parameter types, but actual lowering has"
 )
 
 ;; Lowering into a non-struct.
@@ -82,5 +73,5 @@
                           (export "f" (func (param "x" $result')))))
     (core func (canon lower (func $i "f") gc (core-type $ty)))
   )
-  "expected to lower component `result` type to core `(ref null? (struct))`"
+  "declared core type has `[Ref(externref)]` parameter types, but actual lowering has"
 )

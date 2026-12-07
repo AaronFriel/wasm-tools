@@ -95,6 +95,35 @@ pub enum CoreFuncKind<'a> {
     ThreadYieldThenResume,
     ThreadSuspendThenPromote,
     ThreadYieldThenPromote,
+    ArrayNewArray(CanonArrayNewArray<'a>),
+    ArrayNewMemory(CanonArrayNewMemory<'a>),
+    ArrayNewTable(CanonArrayNewTable<'a>),
+    GcResourceNew(CanonGcResourceNew<'a>),
+    GcResourceDrop(CanonGcResourceDrop<'a>),
+    GcResourceRep(CanonGcResourceRep<'a>),
+    GcStreamNew(CanonGcStreamNew<'a>),
+    GcStreamCancelRead(CanonGcStreamCancelRead<'a>),
+    GcStreamCancelWrite(CanonGcStreamCancelWrite<'a>),
+    GcStreamDropReadable(CanonGcStreamDropReadable<'a>),
+    GcStreamDropWritable(CanonGcStreamDropWritable<'a>),
+    GcStreamForward(CanonGcStreamForward<'a>),
+    GcFutureNew(CanonGcFutureNew<'a>),
+    GcFutureCancelRead(CanonGcFutureCancelRead<'a>),
+    GcFutureCancelWrite(CanonGcFutureCancelWrite<'a>),
+    GcFutureDropReadable(CanonGcFutureDropReadable<'a>),
+    GcFutureDropWritable(CanonGcFutureDropWritable<'a>),
+    GcFutureForward(CanonGcFutureForward<'a>),
+    GcErrorContextDrop,
+    GcWaitableSetNew,
+    GcWaitableSetWait,
+    GcWaitableSetPoll,
+    GcWaitableSetDrop,
+    GcWaitableJoin,
+    GcSubtaskCancel(CanonGcSubtaskCancel),
+    GcSubtaskDrop,
+    GcHandleRefIndex,
+    GcHandleRefNew,
+    GcHandleRefGet,
 }
 
 impl<'a> Parse<'a> for CoreFuncKind<'a> {
@@ -237,6 +266,74 @@ impl<'a> CoreFuncKind<'a> {
             parser.parse::<kw::thread_yield_then_promote>()?;
             error_on_legacy_cancellable(parser)?;
             Ok(CoreFuncKind::ThreadYieldThenPromote)
+        } else if l.peek::<kw::array_new_array>()? {
+            Ok(CoreFuncKind::ArrayNewArray(parser.parse()?))
+        } else if l.peek::<kw::array_new_memory>()? {
+            Ok(CoreFuncKind::ArrayNewMemory(parser.parse()?))
+        } else if l.peek::<kw::array_new_table>()? {
+            Ok(CoreFuncKind::ArrayNewTable(parser.parse()?))
+        } else if l.peek::<kw::gc_resource_new>()? {
+            Ok(CoreFuncKind::GcResourceNew(parser.parse()?))
+        } else if l.peek::<kw::gc_resource_drop>()? {
+            Ok(CoreFuncKind::GcResourceDrop(parser.parse()?))
+        } else if l.peek::<kw::gc_resource_rep>()? {
+            Ok(CoreFuncKind::GcResourceRep(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_new>()? {
+            Ok(CoreFuncKind::GcStreamNew(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_cancel_read>()? {
+            Ok(CoreFuncKind::GcStreamCancelRead(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_cancel_write>()? {
+            Ok(CoreFuncKind::GcStreamCancelWrite(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_drop_readable>()? {
+            Ok(CoreFuncKind::GcStreamDropReadable(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_drop_writable>()? {
+            Ok(CoreFuncKind::GcStreamDropWritable(parser.parse()?))
+        } else if l.peek::<kw::gc_stream_forward>()? {
+            Ok(CoreFuncKind::GcStreamForward(parser.parse()?))
+        } else if l.peek::<kw::gc_future_new>()? {
+            Ok(CoreFuncKind::GcFutureNew(parser.parse()?))
+        } else if l.peek::<kw::gc_future_cancel_read>()? {
+            Ok(CoreFuncKind::GcFutureCancelRead(parser.parse()?))
+        } else if l.peek::<kw::gc_future_cancel_write>()? {
+            Ok(CoreFuncKind::GcFutureCancelWrite(parser.parse()?))
+        } else if l.peek::<kw::gc_future_drop_readable>()? {
+            Ok(CoreFuncKind::GcFutureDropReadable(parser.parse()?))
+        } else if l.peek::<kw::gc_future_drop_writable>()? {
+            Ok(CoreFuncKind::GcFutureDropWritable(parser.parse()?))
+        } else if l.peek::<kw::gc_future_forward>()? {
+            Ok(CoreFuncKind::GcFutureForward(parser.parse()?))
+        } else if l.peek::<kw::gc_error_context_drop>()? {
+            parser.parse::<kw::gc_error_context_drop>()?;
+            Ok(CoreFuncKind::GcErrorContextDrop)
+        } else if l.peek::<kw::gc_waitable_set_new>()? {
+            parser.parse::<kw::gc_waitable_set_new>()?;
+            Ok(CoreFuncKind::GcWaitableSetNew)
+        } else if l.peek::<kw::gc_waitable_set_wait>()? {
+            parser.parse::<kw::gc_waitable_set_wait>()?;
+            Ok(CoreFuncKind::GcWaitableSetWait)
+        } else if l.peek::<kw::gc_waitable_set_poll>()? {
+            parser.parse::<kw::gc_waitable_set_poll>()?;
+            Ok(CoreFuncKind::GcWaitableSetPoll)
+        } else if l.peek::<kw::gc_waitable_set_drop>()? {
+            parser.parse::<kw::gc_waitable_set_drop>()?;
+            Ok(CoreFuncKind::GcWaitableSetDrop)
+        } else if l.peek::<kw::gc_waitable_join>()? {
+            parser.parse::<kw::gc_waitable_join>()?;
+            Ok(CoreFuncKind::GcWaitableJoin)
+        } else if l.peek::<kw::gc_subtask_cancel>()? {
+            Ok(CoreFuncKind::GcSubtaskCancel(parser.parse()?))
+        } else if l.peek::<kw::gc_subtask_drop>()? {
+            parser.parse::<kw::gc_subtask_drop>()?;
+            Ok(CoreFuncKind::GcSubtaskDrop)
+        } else if l.peek::<kw::gc_handle_ref_index>()? {
+            parser.parse::<kw::gc_handle_ref_index>()?;
+            Ok(CoreFuncKind::GcHandleRefIndex)
+        } else if l.peek::<kw::gc_handle_ref_new>()? {
+            parser.parse::<kw::gc_handle_ref_new>()?;
+            Ok(CoreFuncKind::GcHandleRefNew)
+        } else if l.peek::<kw::gc_handle_ref_get>()? {
+            parser.parse::<kw::gc_handle_ref_get>()?;
+            Ok(CoreFuncKind::GcHandleRefGet)
         } else {
             Err(l.error())
         }
@@ -1028,6 +1125,328 @@ impl<'a> Parse<'a> for CanonThreadNewIndirect<'a> {
         let ty = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
         let table = parser.parse::<CorePrefixedRef<'_, _, true>>()?.0;
         Ok(Self { ty, table })
+    }
+}
+
+/// Information relating to the `array.new-array` intrinsic.
+#[derive(Debug)]
+pub struct CanonArrayNewArray<'a> {
+    /// The destination array type.
+    pub dst: CoreItemRef<'a, kw::r#type>,
+    /// The source array type.
+    pub src: CoreItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonArrayNewArray<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::array_new_array>()?;
+        let dst = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        let src = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        Ok(Self { dst, src })
+    }
+}
+
+/// Information relating to the `array.new-memory` intrinsic.
+#[derive(Debug)]
+pub struct CanonArrayNewMemory<'a> {
+    /// The destination array type.
+    pub dst: CoreItemRef<'a, kw::r#type>,
+    /// The source memory.
+    pub src: CoreItemRef<'a, kw::memory>,
+}
+
+impl<'a> Parse<'a> for CanonArrayNewMemory<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::array_new_memory>()?;
+        let dst = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        let src = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        Ok(Self { dst, src })
+    }
+}
+
+/// Information relating to the `array.new-table` intrinsic.
+#[derive(Debug)]
+pub struct CanonArrayNewTable<'a> {
+    /// The destination array type.
+    pub dst: CoreItemRef<'a, kw::r#type>,
+    /// The source table.
+    pub src: CoreItemRef<'a, kw::table>,
+}
+
+impl<'a> Parse<'a> for CanonArrayNewTable<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::array_new_table>()?;
+        let dst = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        let src = parser.parse::<CorePrefixedRef<'_, _, false>>()?.0;
+        Ok(Self { dst, src })
+    }
+}
+
+/// Information relating to the `gc.resource.new` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcResourceNew<'a> {
+    /// The resource type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcResourceNew<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_resource_new>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.resource.drop` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcResourceDrop<'a> {
+    /// The resource type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcResourceDrop<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_resource_drop>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.resource.rep` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcResourceRep<'a> {
+    /// The resource type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcResourceRep<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_resource_rep>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.new` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamNew<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamNew<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_new>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.cancel-read` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamCancelRead<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+    /// Whether cancellation is async.
+    pub async_: bool,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamCancelRead<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_cancel_read>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+            async_: parser.parse::<Option<kw::r#async>>()?.is_some(),
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.cancel-write` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamCancelWrite<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+    /// Whether cancellation is async.
+    pub async_: bool,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamCancelWrite<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_cancel_write>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+            async_: parser.parse::<Option<kw::r#async>>()?.is_some(),
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.drop-readable` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamDropReadable<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamDropReadable<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_drop_readable>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.drop-writable` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamDropWritable<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamDropWritable<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_drop_writable>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.stream.forward` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcStreamForward<'a> {
+    /// The stream type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcStreamForward<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_stream_forward>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.future.new` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureNew<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureNew<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_new>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.future.cancel-read` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureCancelRead<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+    /// Whether cancellation is async.
+    pub async_: bool,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureCancelRead<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_cancel_read>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+            async_: parser.parse::<Option<kw::r#async>>()?.is_some(),
+        })
+    }
+}
+
+/// Information relating to the `gc.future.cancel-write` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureCancelWrite<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+    /// Whether cancellation is async.
+    pub async_: bool,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureCancelWrite<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_cancel_write>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+            async_: parser.parse::<Option<kw::r#async>>()?.is_some(),
+        })
+    }
+}
+
+/// Information relating to the `gc.future.drop-readable` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureDropReadable<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureDropReadable<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_drop_readable>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.future.drop-writable` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureDropWritable<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureDropWritable<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_drop_writable>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.future.forward` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcFutureForward<'a> {
+    /// The future type.
+    pub ty: ItemRef<'a, kw::r#type>,
+}
+
+impl<'a> Parse<'a> for CanonGcFutureForward<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_future_forward>()?;
+        Ok(Self {
+            ty: parser.parse::<IndexOrRef<'_, _>>()?.0,
+        })
+    }
+}
+
+/// Information relating to the `gc.subtask.cancel` intrinsic.
+#[derive(Debug)]
+pub struct CanonGcSubtaskCancel {
+    /// Whether cancellation is async.
+    pub async_: bool,
+}
+
+impl<'a> Parse<'a> for CanonGcSubtaskCancel {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        parser.parse::<kw::gc_subtask_cancel>()?;
+        Ok(Self {
+            async_: parser.parse::<Option<kw::r#async>>()?.is_some(),
+        })
     }
 }
 

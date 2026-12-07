@@ -1,32 +1,35 @@
 ;; RUN: wast --assert default --snapshot tests/snapshots % -f gc,cm-gc
 
+;; >16 parameters box into an immutable core struct under #773.
 (component
   (core module $m
     (type $string (array i8))
     (type $list (array i64))
     (type $record (struct (field i32) (field f32)))
     (type $tuple (struct (field i8) (field i16)))
+    (type $params (struct
+      (field i8)           ;; bool
+      (field i8)           ;; s8
+      (field i8)           ;; u8
+      (field i16)          ;; s16
+      (field i16)          ;; u16
+      (field i32)          ;; s32
+      (field i32)          ;; u32
+      (field i64)          ;; s64
+      (field i64)          ;; u64
+      (field f32)          ;; f32
+      (field f64)          ;; f64
+      (field (ref $string));; string
+      (field i8)           ;; enum
+      (field i8)           ;; flags
+      (field (ref $list))  ;; list
+      (field (ref $record));; record
+      (field (ref extern)) ;; (own resource)
+      (field i32)          ;; (borrow resource) - local rep
+      (field (ref $tuple)) ;; tuple
+    ))
 
-    (func (export "f") (param i32           ;; bool
-                              i32           ;; s8
-                              i32           ;; u8
-                              i32           ;; s16
-                              i32           ;; u16
-                              i32           ;; s32
-                              i32           ;; u32
-                              i64           ;; s64
-                              i64           ;; u64
-                              f32           ;; f32
-                              f64           ;; f64
-                              (ref $string) ;; string
-                              i32           ;; enum
-                              i32           ;; flags
-                              (ref $list)   ;; list
-                              (ref $record) ;; record
-                              (ref extern)  ;; (own resource)
-                              (ref extern)  ;; (borrow resource)
-                              (ref $tuple)  ;; tuple
-                              ))
+    (func (export "f") (param (ref $params)))
   )
 
   (core instance $i (instantiate $m))

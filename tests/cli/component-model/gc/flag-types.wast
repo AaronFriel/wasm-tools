@@ -22,5 +22,5 @@
                   (export "f" (func (param "x" $flags')))))
     (core func (canon lower (func $i "f") gc string-encoding=utf8 (core-type $ty)))
   )
-  "expected to lower component `flags` type into core `i32` type, but found `anyref`"
+  "declared core type has `[Ref(anyref)]` parameter types, but actual lowering has `[I32]` parameter types"
 )

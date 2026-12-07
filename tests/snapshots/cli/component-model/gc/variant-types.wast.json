@@ -9,35 +9,36 @@
     },
     {
       "type": "module",
-      "line": 19,
+      "line": 16,
       "filename": "variant-types.1.wasm",
       "module_type": "binary"
     },
     {
       "type": "module",
-      "line": 34,
+      "line": 36,
       "filename": "variant-types.2.wasm",
       "module_type": "binary"
     },
     {
-      "type": "module",
-      "line": 50,
+      "type": "assert_invalid",
+      "line": 58,
       "filename": "variant-types.3.wasm",
-      "module_type": "binary"
+      "module_type": "binary",
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "assert_invalid",
-      "line": 67,
+      "line": 76,
       "filename": "variant-types.4.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `variant` type to core `(ref null? (struct))`"
+      "text": "lowered parameter types"
     },
     {
       "type": "assert_invalid",
-      "line": 85,
+      "line": 98,
       "filename": "variant-types.5.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `variant` type to core `(ref null? (struct))`"
+      "text": "declared core type has `[Ref(externref)]` parameter types, but actual lowering has"
     }
   ]
 }

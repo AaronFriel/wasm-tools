@@ -1,12 +1,17 @@
 (component
   (type $variant (;0;) (variant (case "a" bool) (case "b" bool) (case "c" u8)))
-  (core type $variant (;0;) (struct))
-  (core type $ty (;1;) (func (param (ref null $variant))))
+  (core rec
+    (type $base (;0;) (sub (struct (field i8))))
+    (type $case0 (;1;) (sub final $base (struct (field i8) (field i8))))
+    (type $case1 (;2;) (sub final $base (struct (field i8) (field i8))))
+    (type $case2 (;3;) (sub final $base (struct (field i8) (field i8))))
+  )
+  (core type $ty (;4;) (func (param (ref $base)) (result (ref $base))))
   (type (;1;)
     (instance
       (alias outer 1 $variant (type (;0;)))
       (export (;1;) "ty" (type (eq 0)))
-      (type (;2;) (func (param "x" 1)))
+      (type (;2;) (func (param "x" 1) (result 1)))
       (export (;0;) "f" (func (type 2)))
     )
   )

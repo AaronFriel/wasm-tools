@@ -1,11 +1,12 @@
 ;; RUN: wast --assert default --snapshot tests/snapshots % -f gc,cm-gc,cm-async
 
-(assert_invalid
-  (component
-   (import "f" (func $f (param "x" u32) (result u32)))
-   (core func (canon lower (func $f) gc))
+(component
+  (import "f" (func $f (param "x" u32) (result u32)))
+  (core func $f (canon lower (func $f) gc))
+  (core module $m
+    (import "a" "b" (func (param i32) (result i32)))
   )
-  "cannot specify `gc` without also specifying a `core-type` for lowerings"
+  (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
 )
 
 (assert_invalid
@@ -54,7 +55,7 @@
     (core type $ty (func (param i64 i32) (result i32)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u32` type to core `i32` type, found `i64`"
+  "declared core type has `[I64, I32]` parameter types, but actual lowering has `[I32, I32]` parameter types"
 )
 
 (assert_invalid
@@ -63,7 +64,7 @@
     (core type $ty (func (param i32 i32) (result i64)))
     (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "expected to lower component `u32` type to core `i32` type, found `i64`"
+  "declared core type has `[I64]` result types, but actual lowering has `[I32]` result types"
 )
 
 (component
@@ -226,7 +227,7 @@
     (type $future-type (future u8))
     (core func (canon future.write $future-type async gc (memory (core memory $libc "memory"))))
   )
-  "cannot specify `gc` without also specifying a `core-type` for lowerings"
+  "cannot specify both `gc` and `memory` canonical options"
 )
 
 ;; Recursion groups in component and instance types.

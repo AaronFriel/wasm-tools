@@ -85,7 +85,7 @@
 
 ;; legacy `(core-type (type ...))`
 (component
-  (core type $ty (func (param externref)))
+  (core type $ty (func (param (ref extern))))
   (import "i" (instance $i
                         (export "r" (type $resource (sub resource)))
                         (export "f" (func (param "x" (own $resource))))))

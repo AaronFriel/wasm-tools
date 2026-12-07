@@ -577,6 +577,74 @@ impl<'a> Resolver<'a> {
                 CoreFuncKind::ThreadYieldThenResume => {}
                 CoreFuncKind::ThreadSuspendThenPromote => {}
                 CoreFuncKind::ThreadYieldThenPromote => {}
+                CoreFuncKind::ArrayNewArray(info) => {
+                    self.core_item_ref(&mut info.dst)?;
+                    self.core_item_ref(&mut info.src)?;
+                }
+                CoreFuncKind::ArrayNewMemory(info) => {
+                    self.core_item_ref(&mut info.dst)?;
+                    self.core_item_ref(&mut info.src)?;
+                }
+                CoreFuncKind::ArrayNewTable(info) => {
+                    self.core_item_ref(&mut info.dst)?;
+                    self.core_item_ref(&mut info.src)?;
+                }
+                CoreFuncKind::GcResourceNew(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcResourceDrop(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcResourceRep(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamNew(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamCancelRead(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamCancelWrite(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamDropReadable(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamDropWritable(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcStreamForward(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureNew(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureCancelRead(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureCancelWrite(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureDropReadable(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureDropWritable(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcFutureForward(info) => {
+                    self.component_item_ref(&mut info.ty)?;
+                }
+                CoreFuncKind::GcErrorContextDrop
+                | CoreFuncKind::GcWaitableSetNew
+                | CoreFuncKind::GcWaitableSetWait
+                | CoreFuncKind::GcWaitableSetPoll
+                | CoreFuncKind::GcWaitableSetDrop
+                | CoreFuncKind::GcWaitableJoin
+                | CoreFuncKind::GcSubtaskCancel(_)
+                | CoreFuncKind::GcSubtaskDrop
+                | CoreFuncKind::GcHandleRefIndex
+                | CoreFuncKind::GcHandleRefNew
+                | CoreFuncKind::GcHandleRefGet => {}
             },
         }
 
@@ -589,7 +657,7 @@ impl<'a> Resolver<'a> {
             ValType::Ref(r) => match &mut r.heap {
                 core::HeapType::Abstract { .. } => {}
                 core::HeapType::Concrete(id) | core::HeapType::Exact(id) => {
-                    self.resolve_ns(id, Ns::Type)?;
+                    self.resolve_ns(id, Ns::CoreType)?;
                 }
             },
         })

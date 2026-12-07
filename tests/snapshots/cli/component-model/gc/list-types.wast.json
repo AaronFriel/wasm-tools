@@ -12,7 +12,7 @@
       "line": 17,
       "filename": "list-types.1.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `list` type into `(ref null? (array ...))`, but found `i32`"
+      "text": "declared core type has `[I32]` parameter types, but actual lowering has"
     }
   ]
 }

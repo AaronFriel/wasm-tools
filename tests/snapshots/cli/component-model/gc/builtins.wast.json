@@ -1,0 +1,58 @@
+{
+  "source_filename": "tests/cli/component-model/gc/builtins.wast",
+  "commands": [
+    {
+      "type": "module",
+      "line": 4,
+      "filename": "builtins.0.wasm",
+      "module_type": "binary"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 52,
+      "filename": "builtins.1.wasm",
+      "module_type": "binary",
+      "text": "`array.new-array` source element type `i16` does not match destination element type `i8`"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 62,
+      "filename": "builtins.2.wasm",
+      "module_type": "binary",
+      "text": "`array.new-memory` destination element type `externref` does not have a defined byte size"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 73,
+      "filename": "builtins.3.wasm",
+      "module_type": "binary",
+      "text": "`array.new-table` table element type `funcref` does not match destination element type `externref`"
+    },
+    {
+      "type": "module",
+      "line": 83,
+      "filename": "builtins.4.wasm",
+      "module_type": "binary"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 125,
+      "filename": "builtins.5.wasm",
+      "module_type": "binary",
+      "text": "resources can only be represented by `i32`, `i64`, or `(ref any)`"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 134,
+      "filename": "builtins.6.wasm",
+      "module_type": "binary",
+      "text": "cannot pass `borrow` of resource with `(ref any)` representation without `gc` canonical option"
+    },
+    {
+      "type": "module",
+      "line": 147,
+      "filename": "builtins.7.wasm",
+      "module_type": "binary"
+    }
+  ]
+}

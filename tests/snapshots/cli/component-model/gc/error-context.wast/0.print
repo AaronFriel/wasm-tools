@@ -1,5 +1,5 @@
 (component
-  (core type $ty (;0;) (func (param externref)))
+  (core type $ty (;0;) (func (param (ref extern))))
   (type (;0;)
     (instance
       (type (;0;) (func (param "x" error-context)))
@@ -8,5 +8,7 @@
   )
   (import "i" (instance $i (;0;) (type 0)))
   (alias export $i "f" (func (;0;)))
-  (core func (;0;) (canon lower (func 0) gc (core-type $ty)))
+  (core func (;0;) (canon lower (func 0) gc))
+  (alias export $i "f" (func (;1;)))
+  (core func (;1;) (canon lower (func 1) gc (core-type $ty)))
 )

@@ -12,7 +12,7 @@
       "line": 15,
       "filename": "enum-types.1.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `enum` type into core `i32` type, but found `anyref`"
+      "text": "declared core type has `[Ref(anyref)]` parameter types, but actual lowering has `[I32]` parameter types"
     }
   ]
 }

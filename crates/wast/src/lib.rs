@@ -619,6 +619,35 @@ pub mod kw {
     custom_keyword!(cancellable);
     custom_keyword!(version_suffix = "version-suffix");
     custom_keyword!(external_id = "external-id");
+    custom_keyword!(array_new_array = "array.new-array");
+    custom_keyword!(array_new_memory = "array.new-memory");
+    custom_keyword!(array_new_table = "array.new-table");
+    custom_keyword!(gc_resource_new = "gc.resource.new");
+    custom_keyword!(gc_resource_drop = "gc.resource.drop");
+    custom_keyword!(gc_resource_rep = "gc.resource.rep");
+    custom_keyword!(gc_stream_new = "gc.stream.new");
+    custom_keyword!(gc_stream_cancel_read = "gc.stream.cancel-read");
+    custom_keyword!(gc_stream_cancel_write = "gc.stream.cancel-write");
+    custom_keyword!(gc_stream_drop_readable = "gc.stream.drop-readable");
+    custom_keyword!(gc_stream_drop_writable = "gc.stream.drop-writable");
+    custom_keyword!(gc_stream_forward = "gc.stream.forward");
+    custom_keyword!(gc_future_new = "gc.future.new");
+    custom_keyword!(gc_future_cancel_read = "gc.future.cancel-read");
+    custom_keyword!(gc_future_cancel_write = "gc.future.cancel-write");
+    custom_keyword!(gc_future_drop_readable = "gc.future.drop-readable");
+    custom_keyword!(gc_future_drop_writable = "gc.future.drop-writable");
+    custom_keyword!(gc_future_forward = "gc.future.forward");
+    custom_keyword!(gc_error_context_drop = "gc.error-context.drop");
+    custom_keyword!(gc_waitable_set_new = "gc.waitable-set.new");
+    custom_keyword!(gc_waitable_set_wait = "gc.waitable-set.wait");
+    custom_keyword!(gc_waitable_set_poll = "gc.waitable-set.poll");
+    custom_keyword!(gc_waitable_set_drop = "gc.waitable-set.drop");
+    custom_keyword!(gc_waitable_join = "gc.waitable.join");
+    custom_keyword!(gc_subtask_cancel = "gc.subtask.cancel");
+    custom_keyword!(gc_subtask_drop = "gc.subtask.drop");
+    custom_keyword!(gc_handle_ref_index = "gc.handle-ref.index");
+    custom_keyword!(gc_handle_ref_new = "gc.handle-ref.new");
+    custom_keyword!(gc_handle_ref_get = "gc.handle-ref.get");
 }
 
 /// Common annotations used to parse WebAssembly text files.

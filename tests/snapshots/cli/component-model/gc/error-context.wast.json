@@ -9,10 +9,10 @@
     },
     {
       "type": "assert_invalid",
-      "line": 12,
+      "line": 13,
       "filename": "error-context.1.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `error-context` type into core `(ref null? extern)` type, but found `anyref`"
+      "text": "declared core type has `[Ref(anyref)]` parameter types, but actual lowering has `[Ref((ref extern))]` parameter types"
     }
   ]
 }

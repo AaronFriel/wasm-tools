@@ -3,10 +3,11 @@
 (component
   (type $future (future bool))
 
-  (core type $ty (func (param externref)))
+  (core type $ty (func (param (ref extern))))
 
   (import "i" (instance $i
                         (export "f" (func (param "x" $future)))))
+  (core func (canon lower (func $i "f") gc string-encoding=utf8))
   (core func (canon lower (func $i "f") gc string-encoding=utf8 (core-type $ty)))
 )
 
@@ -20,5 +21,5 @@
                           (export "f" (func (param "x" $future)))))
     (core func (canon lower (func $i "f") gc string-encoding=utf8 (core-type $ty)))
   )
-  "expected to lower component `future` type into core `(ref null? extern)` type, but found `anyref`"
+  "declared core type has `[Ref(anyref)]` parameter types, but actual lowering has `[Ref((ref extern))]` parameter types"
 )

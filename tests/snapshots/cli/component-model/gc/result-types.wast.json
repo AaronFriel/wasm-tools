@@ -9,35 +9,29 @@
     },
     {
       "type": "module",
-      "line": 17,
+      "line": 14,
       "filename": "result-types.1.wasm",
       "module_type": "binary"
     },
     {
       "type": "module",
-      "line": 30,
+      "line": 31,
       "filename": "result-types.2.wasm",
       "module_type": "binary"
     },
     {
-      "type": "module",
-      "line": 44,
+      "type": "assert_invalid",
+      "line": 50,
       "filename": "result-types.3.wasm",
-      "module_type": "binary"
+      "module_type": "binary",
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "assert_invalid",
-      "line": 59,
+      "line": 66,
       "filename": "result-types.4.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `result` type to core `(ref null? (struct))`"
-    },
-    {
-      "type": "assert_invalid",
-      "line": 75,
-      "filename": "result-types.5.wasm",
-      "module_type": "binary",
-      "text": "expected to lower component `result` type to core `(ref null? (struct))`"
+      "text": "declared core type has `[Ref(externref)]` parameter types, but actual lowering has"
     }
   ]
 }

@@ -9,10 +9,10 @@
     },
     {
       "type": "assert_invalid",
-      "line": 14,
+      "line": 15,
       "filename": "futures.1.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `future` type into core `(ref null? extern)` type, but found `anyref`"
+      "text": "declared core type has `[Ref(anyref)]` parameter types, but actual lowering has `[Ref((ref extern))]` parameter types"
     }
   ]
 }

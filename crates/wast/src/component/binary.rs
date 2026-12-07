@@ -550,6 +550,129 @@ impl<'a> Encoder<'a> {
                     self.core_func_names.push(name);
                     self.funcs.thread_yield_then_promote();
                 }
+                CoreFuncKind::ArrayNewArray(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .array_new_array(info.dst.idx.into(), info.src.idx.into());
+                }
+                CoreFuncKind::ArrayNewMemory(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .array_new_memory(info.dst.idx.into(), info.src.idx.into());
+                }
+                CoreFuncKind::ArrayNewTable(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .array_new_table(info.dst.idx.into(), info.src.idx.into());
+                }
+                CoreFuncKind::GcResourceNew(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_resource_new((&info.ty).into());
+                }
+                CoreFuncKind::GcResourceDrop(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_resource_drop((&info.ty).into());
+                }
+                CoreFuncKind::GcResourceRep(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_resource_rep((&info.ty).into());
+                }
+                CoreFuncKind::GcStreamNew(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_stream_new((&info.ty).into());
+                }
+                CoreFuncKind::GcStreamCancelRead(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .gc_stream_cancel_read((&info.ty).into(), info.async_);
+                }
+                CoreFuncKind::GcStreamCancelWrite(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .gc_stream_cancel_write((&info.ty).into(), info.async_);
+                }
+                CoreFuncKind::GcStreamDropReadable(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_stream_drop_readable((&info.ty).into());
+                }
+                CoreFuncKind::GcStreamDropWritable(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_stream_drop_writable((&info.ty).into());
+                }
+                CoreFuncKind::GcStreamForward(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_stream_forward((&info.ty).into());
+                }
+                CoreFuncKind::GcFutureNew(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_future_new((&info.ty).into());
+                }
+                CoreFuncKind::GcFutureCancelRead(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .gc_future_cancel_read((&info.ty).into(), info.async_);
+                }
+                CoreFuncKind::GcFutureCancelWrite(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs
+                        .gc_future_cancel_write((&info.ty).into(), info.async_);
+                }
+                CoreFuncKind::GcFutureDropReadable(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_future_drop_readable((&info.ty).into());
+                }
+                CoreFuncKind::GcFutureDropWritable(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_future_drop_writable((&info.ty).into());
+                }
+                CoreFuncKind::GcFutureForward(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_future_forward((&info.ty).into());
+                }
+                CoreFuncKind::GcErrorContextDrop => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_error_context_drop();
+                }
+                CoreFuncKind::GcWaitableSetNew => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_waitable_set_new();
+                }
+                CoreFuncKind::GcWaitableSetWait => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_waitable_set_wait();
+                }
+                CoreFuncKind::GcWaitableSetPoll => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_waitable_set_poll();
+                }
+                CoreFuncKind::GcWaitableSetDrop => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_waitable_set_drop();
+                }
+                CoreFuncKind::GcWaitableJoin => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_waitable_join();
+                }
+                CoreFuncKind::GcSubtaskCancel(info) => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_subtask_cancel(info.async_);
+                }
+                CoreFuncKind::GcSubtaskDrop => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_subtask_drop();
+                }
+                CoreFuncKind::GcHandleRefIndex => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_handle_ref_index();
+                }
+                CoreFuncKind::GcHandleRefNew => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_handle_ref_new();
+                }
+                CoreFuncKind::GcHandleRefGet => {
+                    self.core_func_names.push(name);
+                    self.funcs.gc_handle_ref_get();
+                }
             },
         }
 

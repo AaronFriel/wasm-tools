@@ -12,7 +12,7 @@
       "line": 12,
       "filename": "primitive-types.1.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `bool` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -25,7 +25,7 @@
       "line": 28,
       "filename": "primitive-types.3.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `bool` type to core `i8` type, found `i32`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -38,7 +38,7 @@
       "line": 46,
       "filename": "primitive-types.5.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u8` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -51,7 +51,7 @@
       "line": 62,
       "filename": "primitive-types.7.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u8` type to core `i8` type, found `i32`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -64,7 +64,7 @@
       "line": 80,
       "filename": "primitive-types.9.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s8` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -77,7 +77,7 @@
       "line": 96,
       "filename": "primitive-types.11.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s8` type to core `i8` type, found `i32`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -90,7 +90,7 @@
       "line": 114,
       "filename": "primitive-types.13.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u16` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -103,7 +103,7 @@
       "line": 130,
       "filename": "primitive-types.15.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u16` type to core `i16` type, found `i32`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -116,7 +116,7 @@
       "line": 148,
       "filename": "primitive-types.17.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s16` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -129,7 +129,7 @@
       "line": 164,
       "filename": "primitive-types.19.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s16` type to core `i16` type, found `i32`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -142,7 +142,7 @@
       "line": 182,
       "filename": "primitive-types.21.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u32` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -155,7 +155,7 @@
       "line": 198,
       "filename": "primitive-types.23.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u32` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -168,7 +168,7 @@
       "line": 216,
       "filename": "primitive-types.25.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s32` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -181,7 +181,7 @@
       "line": 232,
       "filename": "primitive-types.27.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s32` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -194,7 +194,7 @@
       "line": 250,
       "filename": "primitive-types.29.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u64` type to core `i64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -207,7 +207,7 @@
       "line": 266,
       "filename": "primitive-types.31.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `u64` type to core `i64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -220,7 +220,7 @@
       "line": 284,
       "filename": "primitive-types.33.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s64` type to core `i64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -233,7 +233,7 @@
       "line": 300,
       "filename": "primitive-types.35.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `s64` type to core `i64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -246,7 +246,7 @@
       "line": 318,
       "filename": "primitive-types.37.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `f32` type to core `f32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -259,7 +259,7 @@
       "line": 334,
       "filename": "primitive-types.39.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `f32` type to core `f32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -272,7 +272,7 @@
       "line": 352,
       "filename": "primitive-types.41.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `f64` type to core `f64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -285,7 +285,7 @@
       "line": 368,
       "filename": "primitive-types.43.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `f64` type to core `f64` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -298,7 +298,7 @@
       "line": 386,
       "filename": "primitive-types.45.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `char` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -311,7 +311,7 @@
       "line": 402,
       "filename": "primitive-types.47.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `char` type to core `i32` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -324,7 +324,7 @@
       "line": 421,
       "filename": "primitive-types.49.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -337,7 +337,7 @@
       "line": 438,
       "filename": "primitive-types.51.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -350,7 +350,7 @@
       "line": 457,
       "filename": "primitive-types.53.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i16)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -363,7 +363,7 @@
       "line": 474,
       "filename": "primitive-types.55.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i16)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -376,7 +376,7 @@
       "line": 493,
       "filename": "primitive-types.57.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "module",
@@ -389,7 +389,7 @@
       "line": 510,
       "filename": "primitive-types.59.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `string` type to core `(ref null? (array (mut? i8)))` type, found `anyref`"
+      "text": "parameter types, but actual lowering has"
     }
   ]
 }

@@ -1,0 +1,16 @@
+(component
+  (type (;0;) (func (param "x" u32) (result u32)))
+  (import "f" (func $f (;0;) (type 0)))
+  (core func $f (;0;) (canon lower (func $f) gc))
+  (core module $m (;0;)
+    (type (;0;) (func (param i32) (result i32)))
+    (import "a" "b" (func (;0;) (type 0) (param i32) (result i32)))
+  )
+  (core instance (;0;)
+    (export "b" (func $f))
+  )
+  (core instance (;1;) (instantiate $m
+      (with "a" (instance 0))
+    )
+  )
+)

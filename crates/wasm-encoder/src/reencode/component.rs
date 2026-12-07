@@ -1145,6 +1145,99 @@ pub mod component_utils {
             wasmparser::CanonicalFunction::ThreadYieldThenPromote => {
                 section.thread_yield_then_promote();
             }
+            wasmparser::CanonicalFunction::ArrayNewArray { dst, src } => {
+                let dst = reencoder.type_index(dst)?;
+                let src = reencoder.type_index(src)?;
+                section.array_new_array(dst, src);
+            }
+            wasmparser::CanonicalFunction::ArrayNewMemory { dst, src } => {
+                let dst = reencoder.type_index(dst)?;
+                let src = reencoder.memory_index(src)?;
+                section.array_new_memory(dst, src);
+            }
+            wasmparser::CanonicalFunction::ArrayNewTable { dst, src } => {
+                let dst = reencoder.type_index(dst)?;
+                let src = reencoder.table_index(src)?;
+                section.array_new_table(dst, src);
+            }
+            wasmparser::CanonicalFunction::GcResourceNew { resource } => {
+                section.gc_resource_new(reencoder.component_type_index(resource));
+            }
+            wasmparser::CanonicalFunction::GcResourceDrop { resource } => {
+                section.gc_resource_drop(reencoder.component_type_index(resource));
+            }
+            wasmparser::CanonicalFunction::GcResourceRep { resource } => {
+                section.gc_resource_rep(reencoder.component_type_index(resource));
+            }
+            wasmparser::CanonicalFunction::GcStreamNew { ty } => {
+                section.gc_stream_new(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcStreamCancelRead { ty, async_ } => {
+                section.gc_stream_cancel_read(reencoder.component_type_index(ty), async_);
+            }
+            wasmparser::CanonicalFunction::GcStreamCancelWrite { ty, async_ } => {
+                section.gc_stream_cancel_write(reencoder.component_type_index(ty), async_);
+            }
+            wasmparser::CanonicalFunction::GcStreamDropReadable { ty } => {
+                section.gc_stream_drop_readable(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcStreamDropWritable { ty } => {
+                section.gc_stream_drop_writable(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcStreamForward { ty } => {
+                section.gc_stream_forward(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcFutureNew { ty } => {
+                section.gc_future_new(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcFutureCancelRead { ty, async_ } => {
+                section.gc_future_cancel_read(reencoder.component_type_index(ty), async_);
+            }
+            wasmparser::CanonicalFunction::GcFutureCancelWrite { ty, async_ } => {
+                section.gc_future_cancel_write(reencoder.component_type_index(ty), async_);
+            }
+            wasmparser::CanonicalFunction::GcFutureDropReadable { ty } => {
+                section.gc_future_drop_readable(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcFutureDropWritable { ty } => {
+                section.gc_future_drop_writable(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcFutureForward { ty } => {
+                section.gc_future_forward(reencoder.component_type_index(ty));
+            }
+            wasmparser::CanonicalFunction::GcErrorContextDrop => {
+                section.gc_error_context_drop();
+            }
+            wasmparser::CanonicalFunction::GcWaitableSetNew => {
+                section.gc_waitable_set_new();
+            }
+            wasmparser::CanonicalFunction::GcWaitableSetWait => {
+                section.gc_waitable_set_wait();
+            }
+            wasmparser::CanonicalFunction::GcWaitableSetPoll => {
+                section.gc_waitable_set_poll();
+            }
+            wasmparser::CanonicalFunction::GcWaitableSetDrop => {
+                section.gc_waitable_set_drop();
+            }
+            wasmparser::CanonicalFunction::GcWaitableJoin => {
+                section.gc_waitable_join();
+            }
+            wasmparser::CanonicalFunction::GcSubtaskCancel { async_ } => {
+                section.gc_subtask_cancel(async_);
+            }
+            wasmparser::CanonicalFunction::GcSubtaskDrop => {
+                section.gc_subtask_drop();
+            }
+            wasmparser::CanonicalFunction::GcHandleRefIndex => {
+                section.gc_handle_ref_index();
+            }
+            wasmparser::CanonicalFunction::GcHandleRefNew => {
+                section.gc_handle_ref_new();
+            }
+            wasmparser::CanonicalFunction::GcHandleRefGet => {
+                section.gc_handle_ref_get();
+            }
         }
         Ok(())
     }

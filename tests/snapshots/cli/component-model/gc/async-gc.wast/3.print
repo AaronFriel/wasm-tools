@@ -1,0 +1,17 @@
+(component
+  (type (;0;) (func async (param "a" u32) (result u32)))
+  (import "f" (func $f (;0;) (type 0)))
+  (core func $lf (;0;) (canon lower (func $f) async gc))
+  (core module $user (;0;)
+    (type $out (;0;) (struct (field (mut i32))))
+    (type (;1;) (func (param i32 (ref $out)) (result i32 externref)))
+    (import "a" "f" (func (;0;) (type 1) (param i32 (ref $out)) (result i32 externref)))
+  )
+  (core instance (;0;)
+    (export "f" (func $lf))
+  )
+  (core instance (;1;) (instantiate $user
+      (with "a" (instance 0))
+    )
+  )
+)

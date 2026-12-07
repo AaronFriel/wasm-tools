@@ -9,35 +9,36 @@
     },
     {
       "type": "module",
-      "line": 17,
+      "line": 14,
       "filename": "option-types.1.wasm",
       "module_type": "binary"
     },
     {
       "type": "module",
-      "line": 30,
+      "line": 31,
       "filename": "option-types.2.wasm",
       "module_type": "binary"
     },
     {
-      "type": "module",
-      "line": 44,
+      "type": "assert_invalid",
+      "line": 50,
       "filename": "option-types.3.wasm",
-      "module_type": "binary"
+      "module_type": "binary",
+      "text": "lowered parameter types"
     },
     {
       "type": "assert_invalid",
-      "line": 59,
+      "line": 71,
       "filename": "option-types.4.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `option` type to core `(ref null? (struct))`"
+      "text": "parameter types, but actual lowering has"
     },
     {
       "type": "assert_invalid",
-      "line": 75,
+      "line": 87,
       "filename": "option-types.5.wasm",
       "module_type": "binary",
-      "text": "expected to lower component `option` type to core `(ref null? (struct))`"
+      "text": "declared core type has `[Ref(externref)]` parameter types, but actual lowering has"
     }
   ]
 }

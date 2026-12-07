@@ -1,6 +1,6 @@
 (component
   (type $future (;0;) (future bool))
-  (core type $ty (;0;) (func (param externref)))
+  (core type $ty (;0;) (func (param (ref extern))))
   (type (;1;)
     (instance
       (alias outer 1 $future (type (;0;)))
@@ -10,5 +10,7 @@
   )
   (import "i" (instance $i (;0;) (type 1)))
   (alias export $i "f" (func (;0;)))
-  (core func (;0;) (canon lower (func 0) gc string-encoding=utf8 (core-type $ty)))
+  (core func (;0;) (canon lower (func 0) gc string-encoding=utf8))
+  (alias export $i "f" (func (;1;)))
+  (core func (;1;) (canon lower (func 1) gc string-encoding=utf8 (core-type $ty)))
 )

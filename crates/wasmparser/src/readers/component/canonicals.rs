@@ -29,10 +29,10 @@ pub enum CanonicalOption {
     /// The function to use if the async lifting of a function should receive task/stream/future progress events
     /// using a callback.
     Callback(u32),
-    /// The core function type to lower this component function to.
-    CoreType(u32),
     /// Use the GC version of the canonical ABI.
     Gc,
+    /// The core function type to lower this component function to (legacy/optional extension).
+    CoreType(u32),
 }
 
 /// Represents a canonical function in a WebAssembly component.
@@ -308,6 +308,135 @@ pub enum CanonicalFunction {
     ThreadSuspendThenPromote,
     /// The `thread.yield-then-promote` intrinsic
     ThreadYieldThenPromote,
+    /// A function which creates a new GC array from a slice of another GC array.
+    ArrayNewArray {
+        /// The destination array core type index.
+        dst: u32,
+        /// The source array core type index.
+        src: u32,
+    },
+    /// A function which creates a new GC array from a range of linear memory.
+    ArrayNewMemory {
+        /// The destination array core type index.
+        dst: u32,
+        /// The source core memory index.
+        src: u32,
+    },
+    /// A function which creates a new GC array from a range of a core table.
+    ArrayNewTable {
+        /// The destination array core type index.
+        dst: u32,
+        /// The source core table index.
+        src: u32,
+    },
+    /// A function which creates a new owned `(ref extern)` handle to a resource.
+    GcResourceNew {
+        /// The type index of the resource that's being created.
+        resource: u32,
+    },
+    /// A function which drops a `(ref extern)` resource handle.
+    GcResourceDrop {
+        /// The type index of the resource that's being dropped.
+        resource: u32,
+    },
+    /// A function which returns the representation of a `(ref extern)` resource handle.
+    GcResourceRep {
+        /// The type index of the resource that's being accessed.
+        resource: u32,
+    },
+    /// A function which creates a new `stream` with `(ref extern)` handles.
+    GcStreamNew {
+        /// The `stream` type to instantiate.
+        ty: u32,
+    },
+    /// A function which cancels an in-progress read from a `(ref extern)` stream.
+    GcStreamCancelRead {
+        /// The `stream` type to expect.
+        ty: u32,
+        /// If `false`, block until cancellation completes rather than return `BLOCKED`.
+        async_: bool,
+    },
+    /// A function which cancels an in-progress write to a `(ref extern)` stream.
+    GcStreamCancelWrite {
+        /// The `stream` type to expect.
+        ty: u32,
+        /// If `false`, block until cancellation completes rather than return `BLOCKED`.
+        async_: bool,
+    },
+    /// A function which drops the readable `(ref extern)` end of a `stream`.
+    GcStreamDropReadable {
+        /// The `stream` type to expect.
+        ty: u32,
+    },
+    /// A function which drops the writable `(ref extern)` end of a `stream`.
+    GcStreamDropWritable {
+        /// The `stream` type to expect.
+        ty: u32,
+    },
+    /// A function which forwards a `(ref extern)` readable stream end to a writable end.
+    GcStreamForward {
+        /// The `stream` type to expect.
+        ty: u32,
+    },
+    /// A function which creates a new `future` with `(ref extern)` handles.
+    GcFutureNew {
+        /// The `future` type to instantiate.
+        ty: u32,
+    },
+    /// A function which cancels an in-progress read from a `(ref extern)` future.
+    GcFutureCancelRead {
+        /// The `future` type to expect.
+        ty: u32,
+        /// If `false`, block until cancellation completes rather than return `BLOCKED`.
+        async_: bool,
+    },
+    /// A function which cancels an in-progress write to a `(ref extern)` future.
+    GcFutureCancelWrite {
+        /// The `future` type to expect.
+        ty: u32,
+        /// If `false`, block until cancellation completes rather than return `BLOCKED`.
+        async_: bool,
+    },
+    /// A function which drops the readable `(ref extern)` end of a `future`.
+    GcFutureDropReadable {
+        /// The `future` type to expect.
+        ty: u32,
+    },
+    /// A function which drops the writable `(ref extern)` end of a `future`.
+    GcFutureDropWritable {
+        /// The `future` type to expect.
+        ty: u32,
+    },
+    /// A function which forwards a `(ref extern)` readable future end to a writable end.
+    GcFutureForward {
+        /// The `future` type to expect.
+        ty: u32,
+    },
+    /// A function which drops a `(ref extern)` error-context handle.
+    GcErrorContextDrop,
+    /// A function which creates a new `(ref extern)` waitable-set.
+    GcWaitableSetNew,
+    /// A function which waits on a `(ref extern)` waitable-set.
+    GcWaitableSetWait,
+    /// A function which polls a `(ref extern)` waitable-set.
+    GcWaitableSetPoll,
+    /// A function which drops a `(ref extern)` waitable-set.
+    GcWaitableSetDrop,
+    /// A function which joins a `(ref extern)` waitable to an optional `(ref null extern)` set.
+    GcWaitableJoin,
+    /// A function which cancels a `(ref extern)` subtask.
+    GcSubtaskCancel {
+        /// If `false`, block until cancellation completes rather than return `BLOCKED`.
+        async_: bool,
+    },
+    /// A function which drops a `(ref extern)` subtask.
+    GcSubtaskDrop,
+    /// A function which returns the `i32` table index of a `(ref extern)` handle ref.
+    GcHandleRefIndex,
+    /// A function which creates a new `(ref extern)` handle ref for an `i32` handle.
+    GcHandleRefNew,
+    /// A function which gets the existing `(ref null extern)` handle ref for an `i32` handle.
+    GcHandleRefGet,
 }
 
 /// A reader for the canonical section of a WebAssembly component.
@@ -464,6 +593,64 @@ impl<'a> FromReader<'a> for CanonicalFunction {
             0x42 => CanonicalFunction::ThreadAvailableParallelism {
                 shared: reader.read()?,
             },
+            0x43 => CanonicalFunction::ArrayNewArray {
+                dst: reader.read()?,
+                src: reader.read()?,
+            },
+            0x44 => CanonicalFunction::ArrayNewMemory {
+                dst: reader.read()?,
+                src: reader.read()?,
+            },
+            0x45 => CanonicalFunction::ArrayNewTable {
+                dst: reader.read()?,
+                src: reader.read()?,
+            },
+            0x46 => CanonicalFunction::GcResourceNew {
+                resource: reader.read()?,
+            },
+            0x47 => CanonicalFunction::GcResourceDrop {
+                resource: reader.read()?,
+            },
+            0x48 => CanonicalFunction::GcResourceRep {
+                resource: reader.read()?,
+            },
+            0x49 => CanonicalFunction::GcStreamNew { ty: reader.read()? },
+            0x4a => CanonicalFunction::GcStreamCancelRead {
+                ty: reader.read()?,
+                async_: reader.read()?,
+            },
+            0x4b => CanonicalFunction::GcStreamCancelWrite {
+                ty: reader.read()?,
+                async_: reader.read()?,
+            },
+            0x4c => CanonicalFunction::GcStreamDropReadable { ty: reader.read()? },
+            0x4d => CanonicalFunction::GcStreamDropWritable { ty: reader.read()? },
+            0x4e => CanonicalFunction::GcStreamForward { ty: reader.read()? },
+            0x4f => CanonicalFunction::GcFutureNew { ty: reader.read()? },
+            0x50 => CanonicalFunction::GcFutureCancelRead {
+                ty: reader.read()?,
+                async_: reader.read()?,
+            },
+            0x51 => CanonicalFunction::GcFutureCancelWrite {
+                ty: reader.read()?,
+                async_: reader.read()?,
+            },
+            0x52 => CanonicalFunction::GcFutureDropReadable { ty: reader.read()? },
+            0x53 => CanonicalFunction::GcFutureDropWritable { ty: reader.read()? },
+            0x54 => CanonicalFunction::GcFutureForward { ty: reader.read()? },
+            0x55 => CanonicalFunction::GcErrorContextDrop,
+            0x56 => CanonicalFunction::GcWaitableSetNew,
+            0x57 => CanonicalFunction::GcWaitableSetWait,
+            0x58 => CanonicalFunction::GcWaitableSetPoll,
+            0x59 => CanonicalFunction::GcWaitableSetDrop,
+            0x5a => CanonicalFunction::GcWaitableJoin,
+            0x5b => CanonicalFunction::GcSubtaskCancel {
+                async_: reader.read()?,
+            },
+            0x5c => CanonicalFunction::GcSubtaskDrop,
+            0x5d => CanonicalFunction::GcHandleRefIndex,
+            0x5e => CanonicalFunction::GcHandleRefNew,
+            0x5f => CanonicalFunction::GcHandleRefGet,
             x => return reader.invalid_leading_byte(x, "canonical function"),
         })
     }
@@ -500,8 +687,8 @@ impl<'a> FromReader<'a> for CanonicalOption {
             0x05 => CanonicalOption::PostReturn(reader.read_var_u32()?),
             0x06 => CanonicalOption::Async,
             0x07 => CanonicalOption::Callback(reader.read_var_u32()?),
-            0x08 => CanonicalOption::CoreType(reader.read_var_u32()?),
-            0x09 => CanonicalOption::Gc,
+            0x08 => CanonicalOption::Gc,
+            0x09 => CanonicalOption::CoreType(reader.read_var_u32()?),
             x => return reader.invalid_leading_byte(x, "canonical option"),
         })
     }
