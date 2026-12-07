@@ -26,3 +26,18 @@
   )
   "declared core type has `[I32]` parameter types, but actual lowering has"
 )
+
+;; map<K, V> lowers as list<tuple<K, V>> under #773.
+(component
+  (type $m (map string u32))
+  (import "f" (func $f (param "m" $m) (result $m)))
+  (core func $lf (canon lower (func $f) gc string-encoding=utf8))
+
+  (core module $user
+    (type $str (array i8))
+    (type $entry (struct (field (ref $str)) (field i32)))
+    (type $map (array (ref $entry)))
+    (import "a" "f" (func (param (ref $map)) (result (ref $map))))
+  )
+  (core instance (instantiate $user (with "a" (instance (export "f" (func $lf))))))
+)

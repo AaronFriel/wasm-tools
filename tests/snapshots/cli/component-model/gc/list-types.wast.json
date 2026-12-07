@@ -13,6 +13,12 @@
       "filename": "list-types.1.wasm",
       "module_type": "binary",
       "text": "declared core type has `[I32]` parameter types, but actual lowering has"
+    },
+    {
+      "type": "module",
+      "line": 31,
+      "filename": "list-types.2.wasm",
+      "module_type": "binary"
     }
   ]
 }

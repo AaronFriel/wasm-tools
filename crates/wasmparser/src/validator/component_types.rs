@@ -349,11 +349,10 @@ impl PrimitiveValType {
         &self,
         types: &mut TypeAlloc,
         options: &CanonicalOptions,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
-        out.push(self.gc_storage_type(types, options, offset)?.unpack());
-        Ok(())
+    ) -> Result<bool> {
+        Ok(out.try_push(self.gc_storage_type(types, options, offset)?.unpack()))
     }
 }
 
@@ -839,9 +838,9 @@ impl ComponentValType {
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         match self {
             ComponentValType::Primitive(ty) => ty.flatten_gc(types, options, out, offset),
             ComponentValType::Type(ty) => {
@@ -1455,81 +1454,94 @@ impl ComponentFuncType {
         is_task_return: bool,
         offset: u64,
     ) -> Result<CoreTypeId> {
-        let mut flat_params = Vec::new();
-        for (_, param_ty) in self.params.iter() {
-            param_ty.flatten_gc(types, state, options, abi, &mut flat_params, offset)?;
-        }
-
         let max_flat_params = if abi == Abi::Lower && options.concurrency.is_async() {
             MAX_FLAT_ASYNC_PARAMS
         } else {
             MAX_FLAT_FUNC_PARAMS
         };
+        let mut flat_params = LoweredTypes::new(max_flat_params);
 
-        if flat_params.len() > max_flat_params {
-            if is_task_return {
-                debug_assert_eq!(self.params.len(), 1);
-                let st = self.params[0]
-                    .1
-                    .gc_storage_type(types, state, options, abi, offset)?;
-                flat_params = vec![st.unpack()];
-            } else {
-                let fields = self
-                    .params
-                    .iter()
-                    .map(|(_, p)| {
-                        Ok(FieldType {
-                            element_type: p.gc_storage_type(types, state, options, abi, offset)?,
-                            mutable: false,
+        for (_, param_ty) in self.params.iter() {
+            if !param_ty.flatten_gc(types, state, options, abi, &mut flat_params, offset)? {
+                flat_params.clear();
+                if is_task_return {
+                    debug_assert_eq!(self.params.len(), 1);
+                    let st = self.params[0]
+                        .1
+                        .gc_storage_type(types, state, options, abi, offset)?;
+                    flat_params.assert_push(st.unpack());
+                } else {
+                    let fields = self
+                        .params
+                        .iter()
+                        .map(|(_, p)| {
+                            Ok(FieldType {
+                                element_type: p.gc_storage_type(types, state, options, abi, offset)?,
+                                mutable: false,
+                            })
                         })
-                    })
-                    .collect::<Result<Box<[_]>>>()?;
-                let struct_id = gc_final_type(
-                    types,
-                    CompositeInnerType::Struct(StructType { fields }),
-                    offset,
-                )?;
-                flat_params = vec![ValType::Ref(RefType::concrete(
-                    false,
-                    PackedIndex::from_id(struct_id).unwrap(),
-                ))];
+                        .collect::<Result<Box<[_]>>>()?;
+                    let struct_id = gc_final_type(
+                        types,
+                        CompositeInnerType::Struct(StructType { fields }),
+                        offset,
+                    )?;
+                    flat_params.assert_push(ValType::Ref(RefType::concrete(
+                        false,
+                        PackedIndex::from_id(struct_id).unwrap(),
+                    )));
+                }
+                break;
             }
         }
 
-        let mut flat_results = Vec::new();
-        if let Some(result_ty) = &self.result {
-            result_ty.flatten_gc(types, state, options, abi, &mut flat_results, offset)?;
-        }
+        let mut flat_results = LoweredTypes::new(MAX_FLAT_GC_RESULTS);
+        let mut async_out_param = None;
 
         match (abi, options.concurrency) {
             (Abi::Lift | Abi::Lower, Concurrency::Sync) => {
-                if flat_results.len() > MAX_FLAT_GC_RESULTS {
-                    let result_ty = self.result.as_ref().unwrap();
-                    let st = result_ty.gc_storage_type(types, state, options, abi, offset)?;
-                    flat_results = vec![st.unpack()];
+                if let Some(result_ty) = &self.result {
+                    if !result_ty.flatten_gc(
+                        types,
+                        state,
+                        options,
+                        abi,
+                        &mut flat_results,
+                        offset,
+                    )? {
+                        flat_results.clear();
+                        let st = result_ty.gc_storage_type(types, state, options, abi, offset)?;
+                        flat_results.assert_push(st.unpack());
+                    }
                 }
             }
             (Abi::Lift, Concurrency::Async { callback }) => {
-                flat_results = if callback.is_some() {
-                    vec![ValType::I32, ValType::Ref(RefType::EXTERNREF)]
-                } else {
-                    Vec::new()
-                };
+                if callback.is_some() {
+                    flat_results.assert_push(ValType::I32);
+                    flat_results.assert_push(ValType::Ref(RefType::EXTERNREF));
+                }
             }
             (Abi::Lower, Concurrency::Async { callback: _ }) => {
                 if let Some(result_ty) = &self.result {
                     let out_struct_id =
                         gc_async_results_type(result_ty, types, state, options, abi, offset)?;
-                    flat_params.push(ValType::Ref(RefType::concrete(
+                    async_out_param = Some(ValType::Ref(RefType::concrete(
                         false,
                         PackedIndex::from_id(out_struct_id).unwrap(),
                     )));
                 }
-                flat_results = vec![ValType::I32, ValType::Ref(RefType::EXTERNREF)];
+                flat_results.assert_push(ValType::I32);
+                flat_results.assert_push(ValType::Ref(RefType::EXTERNREF));
             }
         }
 
-        types.intern_func_type(FuncType::new(flat_params, flat_results), offset)
+        types.intern_func_type(
+            FuncType::new(
+                flat_params.iter().chain(async_out_param),
+                flat_results.iter(),
+            ),
+            offset,
+        )
     }
 }
 
@@ -1576,13 +1588,15 @@ impl RecordType {
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         for ty in self.fields.values() {
-            ty.flatten_gc(types, state, options, abi, out, offset)?;
+            if !ty.flatten_gc(types, state, options, abi, out, offset)? {
+                return Ok(false);
+            }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -1628,14 +1642,13 @@ impl VariantType {
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
-        out.push(
+    ) -> Result<bool> {
+        Ok(out.try_push(
             self.gc_storage_type(types, state, options, abi, offset)?
                 .unpack(),
-        );
-        Ok(())
+        ))
     }
 }
 
@@ -1668,13 +1681,15 @@ impl TupleType {
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         for ty in self.types.iter() {
-            ty.flatten_gc(types, state, options, abi, out, offset)?;
+            if !ty.flatten_gc(types, state, options, abi, out, offset)? {
+                return Ok(false);
+            }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -2232,10 +2247,42 @@ impl ComponentDefinedType {
                 ))))
             }
 
-            ComponentDefinedType::Map { .. } => bail!(
-                offset,
-                "GC lowering for component `map` type is not yet implemented"
-            ),
+            ComponentDefinedType::Map { key, value, .. } => {
+                let k_st = key.gc_storage_type(types, state, options, abi, offset)?;
+                let v_st = value.gc_storage_type(types, state, options, abi, offset)?;
+                let pair_id = gc_final_type(
+                    types,
+                    CompositeInnerType::Struct(StructType {
+                        fields: Box::new([
+                            FieldType {
+                                element_type: k_st,
+                                mutable: false,
+                            },
+                            FieldType {
+                                element_type: v_st,
+                                mutable: false,
+                            },
+                        ]),
+                    }),
+                    offset,
+                )?;
+                let pair_ref = StorageType::Val(ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(pair_id).unwrap(),
+                )));
+                let arr_id = gc_final_type(
+                    types,
+                    CompositeInnerType::Array(ArrayType(FieldType {
+                        element_type: pair_ref,
+                        mutable: false,
+                    })),
+                    offset,
+                )?;
+                Ok(StorageType::Val(ValType::Ref(RefType::concrete(
+                    false,
+                    PackedIndex::from_id(arr_id).unwrap(),
+                ))))
+            }
 
             ComponentDefinedType::Tuple(ty) => {
                 ty.gc_storage_type(types, state, options, abi, offset)
@@ -2310,17 +2357,14 @@ impl ComponentDefinedType {
         state: &ComponentState,
         options: &CanonicalOptions,
         abi: Abi,
-        out: &mut Vec<ValType>,
+        out: &mut LoweredTypes,
         offset: u64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         match self {
             ComponentDefinedType::Record(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
             ComponentDefinedType::Tuple(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
             ComponentDefinedType::Variant(ty) => ty.flatten_gc(types, state, options, abi, out, offset),
-            other => {
-                out.push(other.gc_storage_type(types, state, options, abi, offset)?.unpack());
-                Ok(())
-            }
+            other => Ok(out.try_push(other.gc_storage_type(types, state, options, abi, offset)?.unpack())),
         }
     }
 

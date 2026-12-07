@@ -49,75 +49,63 @@
       "text": "declared core type has `[I64]` result types, but actual lowering has `[I32]` result types"
     },
     {
-      "type": "module",
-      "line": 70,
+      "type": "assert_invalid",
+      "line": 72,
       "filename": "core-type.7.wasm",
-      "module_type": "binary"
+      "module_type": "binary",
+      "text": "type mismatch for export `b` of module instantiation argument `a`"
     },
     {
       "type": "assert_invalid",
-      "line": 94,
+      "line": 91,
       "filename": "core-type.8.wasm",
       "module_type": "binary",
-      "text": "type mismatch for export `b` of module instantiation argument `a`"
+      "text": "does not match lowered core type"
     },
     {
-      "type": "module",
-      "line": 114,
+      "type": "assert_invalid",
+      "line": 103,
       "filename": "core-type.9.wasm",
-      "module_type": "binary"
+      "module_type": "binary",
+      "text": "does not match lowered core type"
+    },
+    {
+      "type": "assert_invalid",
+      "line": 113,
+      "filename": "core-type.10.wasm",
+      "module_type": "binary",
+      "text": "does not match lowered core type"
     },
     {
       "type": "module",
-      "line": 132,
-      "filename": "core-type.10.wasm",
+      "line": 122,
+      "filename": "core-type.11.wasm",
       "module_type": "binary"
     },
     {
       "type": "assert_invalid",
-      "line": 151,
-      "filename": "core-type.11.wasm",
-      "module_type": "binary",
-      "text": "type mismatch for export `b` of module instantiation argument `a`"
-    },
-    {
-      "type": "assert_invalid",
-      "line": 171,
+      "line": 136,
       "filename": "core-type.12.wasm",
       "module_type": "binary",
       "text": "type mismatch for export `b` of module instantiation argument `a`"
     },
     {
       "type": "assert_invalid",
-      "line": 191,
+      "line": 151,
       "filename": "core-type.13.wasm",
-      "module_type": "binary",
-      "text": "type mismatch for export `b` of module instantiation argument `a`"
-    },
-    {
-      "type": "assert_invalid",
-      "line": 207,
-      "filename": "core-type.14.wasm",
-      "module_type": "binary",
-      "text": "type mismatch for export `b` of module instantiation argument `a`"
-    },
-    {
-      "type": "assert_invalid",
-      "line": 224,
-      "filename": "core-type.15.wasm",
       "module_type": "binary",
       "text": "cannot specify both `gc` and `memory` canonical options"
     },
     {
       "type": "module",
-      "line": 234,
-      "filename": "core-type.16.wasm",
+      "line": 161,
+      "filename": "core-type.14.wasm",
       "module_type": "binary"
     },
     {
       "type": "module",
-      "line": 256,
-      "filename": "core-type.17.wasm",
+      "line": 183,
+      "filename": "core-type.15.wasm",
       "module_type": "binary"
     }
   ]

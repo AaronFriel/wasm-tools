@@ -67,35 +67,11 @@
   "declared core type has `[I64]` result types, but actual lowering has `[I32]` result types"
 )
 
-(component
-  (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-  (core rec
-    (type (func))
-    (type $ty (func (param i32 i32) (result i32)))
-  )
-
-  (core func $f (canon lower (func $f) gc (core-type $ty)))
-
-  (core module $m
-    (rec
-      (type (func))
-      (type $ty (func (param i32 i32) (result i32)))
-    )
-    (import "a" "b" (func (type $ty)))
-  )
-
-  (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
-)
-
-;; Satisfying an import with the "same" type but from the wrong rec group should
-;; fail.
+;; Derived lowering without `core-type` fails module instantiation with wrong rec group / subtyping / finality.
 (assert_invalid
   (component
     (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-    (core type $ty (func (param i32 i32) (result i32)))
-    (core func $f (canon lower (func $f) gc (core-type $ty)))
+    (core func $f (canon lower (func $f) gc))
 
     (core module $m
       (rec
@@ -110,108 +86,59 @@
   "type mismatch for export `b` of module instantiation argument `a`"
 )
 
-;; Satisfying an import with an exact subtype should succeed.
-(component
-  (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-  (core type $super_ty (sub (func (param i32 i32) (result i32))))
-  (core type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
-
-  (core func $f (canon lower (func $f) gc (core-type $sub_ty)))
-
-  (core module $m
-    (type $super_ty (sub (func (param i32 i32) (result i32))))
-    (type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
-    (import "a" "b" (func (type $sub_ty)))
-  )
-
-  (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
-)
-
-;; Satisfying an import with a subtype should succeed.
-(component
-  (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-  (core type $super_ty (sub (func (param i32 i32) (result i32))))
-  (core type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
-
-  (core func $f (canon lower (func $f) gc (core-type $sub_ty)))
-
-  (core module $m
-    (type $super_ty (sub (func (param i32 i32) (result i32))))
-    (import "a" "b" (func (type $super_ty)))
-  )
-
-  (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
-)
-
-;; Satisfying an import with the "same" type but from a different subtyping
-;; hierarchy should fail.
+;; Non-canonical `core-type` (custom rec group, subtype, or non-final) is rejected under `gc`.
 (assert_invalid
   (component
     (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-    (core type $ty (func (param i32 i32) (result i32)))
-    (core func $f (canon lower (func $f) gc (core-type $ty)))
-
-    (core module $m
-      (type $super_ty (sub (func (param i32 i32) (result i32))))
-      (type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
-      (import "a" "b" (func (type $sub_ty)))
+    (core rec
+      (type (func))
+      (type $ty (func (param i32 i32) (result i32)))
     )
-
-    (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
+    (core func (canon lower (func $f) gc (core-type $ty)))
   )
-  "type mismatch for export `b` of module instantiation argument `a`"
+  "does not match lowered core type"
 )
 
-;; Satisfying an import with the "same" type but is a supertype, rather than a
-;; subtype, should fail.
 (assert_invalid
   (component
     (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
     (core type $super_ty (sub (func (param i32 i32) (result i32))))
-    (core func $f (canon lower (func $f) gc (core-type $super_ty)))
-
-    (core module $m
-      (type $super_ty (sub (func (param i32 i32) (result i32))))
-      (type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
-      (import "a" "b" (func (type $sub_ty)))
-    )
-
-    (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
+    (core type $sub_ty (sub $super_ty (func (param i32 i32) (result i32))))
+    (core func (canon lower (func $f) gc (core-type $sub_ty)))
   )
-  "type mismatch for export `b` of module instantiation argument `a`"
+  "does not match lowered core type"
 )
 
-;; Satisfying an import with the "same" type but with the wrong finality should
-;; fail.
 (assert_invalid
   (component
     (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
+    (core type $ty (sub (func (param i32 i32) (result i32))))
+    (core func (canon lower (func $f) gc (core-type $ty)))
+  )
+  "does not match lowered core type"
+)
 
-    (core type $ty (sub final (func (param i32 i32) (result i32))))
-    (core func $f (canon lower (func $f) gc (core-type $ty)))
+;; Derived `canon lower ... gc` has final singleton rec-group type, matching a matching core module type.
+(component
+  (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
+  (core func $f (canon lower (func $f) gc))
+
+  (core module $m
+    (type $ty (func (param i32 i32) (result i32)))
+    (import "a" "b" (func (type $ty)))
+  )
+
+  (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
+)
+
+;; Satisfying a non-final import with derived final singleton `canon lower ... gc` fails.
+(assert_invalid
+  (component
+    (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
+    (core func $f (canon lower (func $f) gc))
 
     (core module $m
       (type $ty (sub (func (param i32 i32) (result i32))))
-      (import "a" "b" (func (type $ty)))
-    )
-
-    (core instance (instantiate $m (with "a" (instance (export "b" (func $f))))))
-  )
-  "type mismatch for export `b` of module instantiation argument `a`"
-)
-(assert_invalid
-  (component
-    (import "f" (func $f (param "x" u32) (param "y" u32) (result u32)))
-
-    (core type $ty (sub (func (param i32 i32) (result i32))))
-    (core func $f (canon lower (func $f) gc (core-type $ty)))
-
-    (core module $m
-      (type $ty (sub final (func (param i32 i32) (result i32))))
       (import "a" "b" (func (type $ty)))
     )
 

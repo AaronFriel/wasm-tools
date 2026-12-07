@@ -462,8 +462,8 @@ impl CanonicalOptions {
     ) -> Result<CoreTypeId> {
         let actual_id = types.intern_func_type(actual, offset)?;
         if let Some(declared_id) = self.core_type {
-            if declared_id == actual_id || types.matches(actual_id, declared_id) {
-                return Ok(declared_id);
+            if declared_id == actual_id {
+                return Ok(actual_id);
             }
             let declared = types[declared_id].unwrap_func();
             let actual = types[actual_id].unwrap_func();
@@ -1518,8 +1518,8 @@ impl ComponentState {
         options.check_asyncness(&ty, offset)?;
 
         let lowered_ty_id = ty.lower(types, self, &options, Abi::Lower, offset)?;
-        let ty_id = if let Some(declared_id) = options.core_type {
-            if declared_id != lowered_ty_id && !types.matches(lowered_ty_id, declared_id) {
+        if let Some(declared_id) = options.core_type {
+            if declared_id != lowered_ty_id {
                 let declared = types[declared_id].unwrap_func();
                 let actual = types[lowered_ty_id].unwrap_func();
                 if actual.params() != declared.params() {
@@ -1547,12 +1547,9 @@ impl ComponentState {
                     types[lowered_ty_id],
                 );
             }
-            declared_id
-        } else {
-            lowered_ty_id
-        };
+        }
 
-        self.core_funcs.push(ty_id);
+        self.core_funcs.push(lowered_ty_id);
         Ok(())
     }
 
@@ -1649,8 +1646,8 @@ impl ComponentState {
         options.require_sync(offset, "task.return")?;
 
         let lowered_ty_id = func_ty.lower_task_return(types, self, &options, offset)?;
-        let ty_id = if let Some(declared_id) = options.core_type {
-            if declared_id != lowered_ty_id && !types.matches(lowered_ty_id, declared_id) {
+        if let Some(declared_id) = options.core_type {
+            if declared_id != lowered_ty_id {
                 bail!(
                     offset,
                     "declared core type `{:?}` does not match lowered `task.return` type `{:?}`",
@@ -1658,12 +1655,9 @@ impl ComponentState {
                     types[lowered_ty_id],
                 );
             }
-            declared_id
-        } else {
-            lowered_ty_id
-        };
+        }
 
-        self.core_funcs.push(ty_id);
+        self.core_funcs.push(lowered_ty_id);
         Ok(())
     }
 
